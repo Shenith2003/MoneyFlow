@@ -68,6 +68,7 @@ public sealed class StatementImporter(ILedger ledger)
                 if (description.Length == 0) throw new FormatException("Missing description");
                 var date = ParseDate(Get(map.Date), map.DatePattern, sheet.Excel);
                 if (date < account.Created) throw new FormatException("Before account opening");
+                if (date > DateTime.Now) throw new FormatException("Future date");
                 long value;
                 if (map.Amount >= 0) value = Parse(Get(map.Amount));
                 else

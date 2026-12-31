@@ -84,7 +84,7 @@ public partial class MainWindow
             if(!dark||!Sinhala)throw new Exception("Language or theme was not applied.");
             vm.Private=true;Go("Dashboard");await Capture("Privacy");
             if(Money(1000).Contains("10"))throw new Exception("Privacy masking failed.");
-            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages • {ReportNames.Length} reports • Sinhala • privacy • dark and light");
+            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages • {ReportNames.Length} reports • {dialogCount} dialog cancellation checks • Sinhala • privacy • dark and light");
             System.Windows.Application.Current.Shutdown(0);
         }
         catch(Exception ex){File.WriteAllText(Path.Combine(root,"result.txt"),ex.ToString());System.Windows.Application.Current.Shutdown(1);}

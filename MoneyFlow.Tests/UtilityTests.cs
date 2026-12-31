@@ -22,6 +22,18 @@ public sealed class UtilityTests : IDisposable
     }
 
     [Fact]
+    public void FutureStatementRowsNeverBecomeDraftPostings()
+    {
+        var sheet = new StatementSheet(["Date","Payee","Amount"],
+            [[DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"),"Unsettled","1200"]],false);
+        var account=ledger.Accounts().Single(a=>a.Id==wallet);
+        var result=Assert.Single(new StatementImporter(ledger).Preview(sheet,account,new(0,1,2)));
+        Assert.Null(result.Draft);
+        Assert.Equal("Future date",result.Status);
+        Assert.Single(ledger.History());
+    }
+
+    [Fact]
     public void EncryptedSnapshotAndSafetyCopyRestoreFinancialAndPhysicalHistory()
     {
         ledger.Post(new Posting(Kind.Transfer, wallet, 11_000, Start.AddDays(1), pig));

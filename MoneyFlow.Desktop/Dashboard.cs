@@ -125,7 +125,7 @@ public partial class MainWindow
             ("Bank accounts",s.Total(Current,Savings,ForeignCurrency)),("Digital wallets",s.Total(Digital)),("Physical savings",Sum(a=>a.Physical)),
             ("Total savings",Sum(a=>a.Physical||a.Kind is Savings or FixedDeposit)),("Restricted savings",Sum(a=>(a.Sealed||a.Restricted)&&(a.Physical||a.Kind is Savings or FixedDeposit))),
             ("Reserved funds",Sum(a=>a.Restricted)),("Money to receive",s.Total(Receivable)),("Payables",-s.Total(Payable,OtherLiability)),("Outstanding loans",-s.Total(Loan)),
-            ("Card debt",-Math.Min(0,s.Total(CreditCard))),("In transit",s.Total(InTransit)),("Investments",s.Total(Investment,FixedDeposit))];
+            ("Card debt",-Sum(a=>a.Kind==CreditCard&&a.Balance<0)),("In transit",s.Total(InTransit)),("Investments",s.Total(Investment,FixedDeposit))];
     }
     FrameworkElement FlowChart(Summary s)
     {

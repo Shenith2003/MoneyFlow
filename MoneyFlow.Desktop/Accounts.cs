@@ -56,7 +56,7 @@ public partial class MainWindow
         {
             var data=Summary.Calculate(new Scope(p.Id,Currency),accounts,journals);
             var cap=journals.SelectMany(j=>j.Entries)
-                .Where(e=>e.Bucket=="Equity"&&e.Category is "OwnerCapital" or "OwnerWithdrawal"&&e.Currency==Currency&&e.ProfileId==p.Id).Sum(e=>-e.Amount);
+                .Where(e=>e.Bucket=="Equity"&&e.Category!="Opening"&&e.Currency==Currency&&e.ProfileId==p.Id).Sum(e=>-e.Amount);
             Add(Card(Stack(Apart(Row(Heading(p.Name),Pill(p.Business?"Business":"Personal")),Btn("Open profile",()=>{vm.ProfileId=p.Id;Go("Dashboard");})),
                 Columns([1,1,1,1],Metric("Income",data.Income),Metric("Expenses",data.Expenses),Metric("Profit / loss",data.Income-data.Expenses),Metric("Net worth",data.Net)),
                 Txt($"Owner capital less drawings   {Money(cap)}   ·   {data.Accounts.Count} accounts",13,Muted))));
@@ -156,7 +156,7 @@ public partial class MainWindow
                 if(a.VerifiedAt is DateTime dt) chips.Children.Add(Txt($"  Last count   {Money(a.Verified!.Value)}  ·  {DateLabel(dt)}",12,Muted));
             }
             if(chips.Children.Count>0)Append(list,[chips],12,0);
-            if(a.Target>0)
+            if(a.Target>0&&!Private)
             {
                 var pct=Math.Clamp(a.Balance*100m/a.Target,0,100);
                 var deadline=a.TargetDate is DateTime d ? "  ·  "+(d.Date-DateTime.Today).Days+" days left":"";

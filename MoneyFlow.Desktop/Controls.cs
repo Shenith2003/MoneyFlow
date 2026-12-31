@@ -71,9 +71,25 @@ public partial class MainWindow
     ComboBox Pick(IEnumerable items, object? selected = null)
     {
         var box = new ComboBox { ItemsSource = items, MinWidth = 92, MinHeight = 35, MaxDropDownHeight = 340, VerticalContentAlignment = VerticalAlignment.Center };
+        if (box.Items.Count>0 && box.Items[0] is Account)
+        {
+            var profiles=Db.Profiles().ToDictionary(p=>p.Id,p=>p.Name);
+            var template=new DataTemplate();
+            var label=new FrameworkElementFactory(typeof(TextBlock));
+            label.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding{Converter=new AccountCaption(profiles)});
+            label.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
+            template.VisualTree=label;
+            box.ItemTemplate=template;
+        }
         if (selected != null) box.SelectedItem = selected;
         if (box.SelectedIndex < 0 && box.Items.Count > 0) box.SelectedIndex = 0;
         return box;
+    }
+    sealed class AccountCaption(Dictionary<long,string> profiles) : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,CultureInfo culture) =>
+            value is Account a ? $"{a.Name} · {a.Currency} · {profiles.GetValueOrDefault(a.ProfileId)}" : "";
+        public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
     DatePicker Day(DateTime? value = null) => new(){ SelectedDate = value ?? DateTime.Today, MinWidth = 145, MinHeight = 35 };
     CheckBox Check(string label, bool value) => new(){ Content = label, IsChecked = value, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center };

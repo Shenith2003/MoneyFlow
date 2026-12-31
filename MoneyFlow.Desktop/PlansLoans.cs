@@ -151,8 +151,8 @@ public partial class MainWindow
     void ShowAssets()
     {
         var accounts = BalanceAccounts().Where(a => !a.Archived || a.Balance != 0).ToList();
-        long assets = accounts.Where(a=>!a.Liability).Sum(a=>a.Balance);
-        long liabilities = checked(-accounts.Where(a=>a.Liability).Sum(a=>a.Balance));
+        long assets = accounts.Where(a=>a.Balance>0).Sum(a=>a.Balance);
+        long liabilities = checked(-accounts.Where(a=>a.Balance<0).Sum(a=>a.Balance));
         Add(Apart(Stack(Txt(Tr("Net worth","ශුද්ධ වත්කම"),13,Muted),
             Txt(Money(checked(assets-liabilities)),26,Ink,FontWeights.SemiBold)),Btn(Tr("New account","නව ගිණුම"),()=>EditAccount(),true)));
         Add(Pair(Card(Stack(Txt(Tr("Assets","වත්කම්"),13,Muted),Heading(Money(assets)))),
