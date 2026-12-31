@@ -1,0 +1,13 @@
+#!/bin/sh
+# This worktree opts in with git config --local core.hooksPath .githooks.
+# A rejected push must never rewrite either branch.
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
+remote=$(git remote get-url --push origin) || exit 1
+case "$remote" in
+    https://github.com/Shenith2003/MoneyFlow.git|git@github.com:Shenith2003/MoneyFlow.git) ;;
+    *) echo "MoneyFlow automatic push skipped. Review the origin URL before pushing." >&2; exit 1 ;;
+esac
+if ! git push origin "HEAD:refs/heads/$branch"; then
+    echo "MoneyFlow commit saved locally. Retry git push after resolving the reported error." >&2
+    exit 1
+fi
