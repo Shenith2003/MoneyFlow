@@ -1,0 +1,164 @@
+using Microsoft.Data.Sqlite;
+using MoneyFlow.Domain;
+using static MoneyFlow.Domain.Rules;
+
+namespace MoneyFlow.Infrastructure;
+
+public sealed partial class Ledger
+{
+    private static void Audit(SqliteConnection db, SqliteTransaction tx, string action, string entity, long id)
+        => Run(db, tx, "INSERT INTO AuditLogs(CreatedUtc, Action, Entity, EntityId) VALUES(@p0,@p1,@p2,@p3)",
+            DateTime.UtcNow, action, entity, id);
+
+    public string Get(string key, string fallback = "") => Read(db =>
+        Query(db, null, "SELECT Value FROM UserSettings WHERE Key=@p0", r => r.GetString(0), key)
+            .SingleOrDefault() ?? fallback);
+
+    public void Set(string key, string value) => Write((db, tx) =>
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        Run(db, tx, """
+            INSERT INTO UserSettings(Key,Value) VALUES(@p0,@p1)
+            ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value
+            """, key, value);
+        return true;
+    });
+
+    public IReadOnlyList<Profile> Profiles() => Read(db =>
+        Query(db, null, "SELECT Id, Name, Business FROM Profiles ORDER BY Id",
+            r => new Profile(r.GetInt64(0), r.GetString(1), r.GetBoolean(2))));
+
+    public long CreateProfile(string name, bool business) => Write((db, tx) =>
+    {
+        Require(!string.IsNullOrWhiteSpace(name), "Enter a profile name.");
+        Require(Scalar(db, tx, "SELECT Id FROM Profiles WHERE Name=@p0", name.Trim()) == 0,
+            "This profile name is already in use.");
+        var id = Scalar(db, tx, "INSERT INTO Profiles(Name,Business) VALUES(@p0,@p1) RETURNING Id",
+            name.Trim(), business);
+        Audit(db, tx, "Create", "Profile", id);
+        return id;
+    });
+
+    const string AccountFields = """
+        SELECT a.Id,a.Name,a.Kind,a.ProfileId,a.Currency,a.Created,a.Restricted,a.Archived,a.Closed,
+            a.Color,a.Icon,a.Notes,a.Bank,a.Number,COALESCE(s.Sealed,0),COALESCE(s.Target,0),
+            s.TargetDate,COALESCE(s.Purpose,''),COALESCE(s.Location,''),
+        """;
+
+    private static Account MapAccount(SqliteDataReader r) =>
+        new(r.GetString(1), Enum.Parse<AccountKind>(r.GetString(2)), r.GetInt64(3), r.GetString(4),
+            r.GetInt64(0), r.GetInt64(19), new(r.GetInt64(5)), r.GetBoolean(6),
+            r.GetBoolean(14), r.GetBoolean(7), r.GetBoolean(8), r.GetInt64(15),
+            r.IsDBNull(16) ? null : new(r.GetInt64(16)), r.GetString(9), r.GetString(10), r.GetString(11),
+            r.GetString(12), r.GetString(13), r.GetString(17), r.GetString(18),
+            r.IsDBNull(20) ? null : new(r.GetInt64(20)), r.IsDBNull(21) ? null : r.GetInt64(21));
+
+    private static Account FindAccount(SqliteConnection db, SqliteTransaction tx, long id) =>
+        Query(db, tx, AccountFields + """
+            0,NULL,NULL FROM Accounts a LEFT JOIN SavingsContainers s ON s.AccountId=a.Id WHERE a.Id=@p0
+            """, MapAccount, id).SingleOrDefault() ?? throw new InvalidOperationException("Choose an existing account.");
+
+    public IReadOnlyList<Account> Accounts(DateTime? asOf = null) => Read(db =>
+        Query(db, null, AccountFields + """
+            COALESCE((SELECT SUM(Amount) FROM LedgerEntries WHERE AccountId=a.Id AND Date<=@p0),0),
+            c.Date,c.Actual
+            FROM Accounts a
+            LEFT JOIN SavingsContainers s ON s.AccountId=a.Id
+            LEFT JOIN CashCounts c ON c.Id=(SELECT Id FROM CashCounts
+                WHERE AccountId=a.Id AND Date<=@p0 ORDER BY Date DESC,Id DESC LIMIT 1)
+            WHERE a.Created<=@p0 ORDER BY a.Id
+            """, MapAccount, asOf ?? DateTime.MaxValue));
+
+    private static void ValidateAccount(SqliteConnection db, SqliteTransaction tx, Account account)
+    {
+        Require(Enum.IsDefined(account.Kind), "Choose an account type.");
+        Require(!string.IsNullOrWhiteSpace(account.Name), "Enter an account name.");
+        Require(account.Currency.Length == 3 && account.Currency.All(char.IsAsciiLetterUpper),
+            "Enter a three-letter currency code.");
+        Require(!account.Sealed || account.Physical, "Only a physical savings container can be sealed.");
+        Require(account.Target >= 0, "The savings target cannot be negative.");
+        Require(account.TargetDate is null || account.TargetDate.Value.Date >= account.Created.Date,
+            "The target cannot precede the opening date.");
+        Require(Scalar(db, tx, "SELECT Id FROM Profiles WHERE Id=@p0", account.ProfileId) != 0, "Select a profile.");
+        Require(Scalar(db, tx, "SELECT Id FROM Accounts WHERE Name=@p0 AND ProfileId=@p1 AND Id<>@p2",
+            account.Name.Trim(), account.ProfileId, account.Id) == 0, "This profile already has an account with this name.");
+    }
+
+    private static void SaveContainer(SqliteConnection db, SqliteTransaction tx, Account account)
+    {
+        if (!account.Physical) return;
+        Run(db, tx, """
+            INSERT INTO SavingsContainers(AccountId, Sealed, Target, TargetDate, Purpose, Location)
+            VALUES(@p0,@p1,@p2,@p3,@p4,@p5)
+            ON CONFLICT(AccountId) DO UPDATE SET Sealed=excluded.Sealed,Target=excluded.Target,
+                TargetDate=excluded.TargetDate,Purpose=excluded.Purpose,Location=excluded.Location
+            """, account.Id, account.Sealed, account.Target, account.TargetDate, account.Purpose, account.Location);
+    }
+
+    public long CreateAccount(Account account, long opening = 0) =>
+        Write((db, tx) => CreateAccount(db, tx, account, opening));
+
+    internal long CreateAccount(SqliteConnection db, SqliteTransaction tx, Account account, long opening = 0)
+    {
+        Require(account.Id == 0 && account.Balance == 0, "Provide the initial balance as an opening entry.");
+        Require(!account.Archived && !account.Closed, "Create an active account.");
+        Require(account.Kind != AccountKind.InTransit, "Pending transfers automatically create in-transit accounts.");
+        Require(account.Liability ? opening <= 0 : opening >= 0,
+            "Opening assets must be positive or zero. Opening debts use negative amounts.");
+        var id = InsertAccount(db, tx, account);
+        if (opening != 0)
+        {
+            var session = new PostingSession(db, tx);
+            var a = session.Account(id);
+            session.Post(new Posting(Kind.Opening, id, opening, a.Created, Description: "Opening balance"), opening: true);
+            session.Validate();
+        }
+        return id;
+    }
+
+    private static long InsertAccount(SqliteConnection db, SqliteTransaction tx, Account account)
+    {
+        var a = account with { Currency = account.Currency.ToUpperInvariant().Trim(),
+            Created = account.Created == default ? DateTime.Today : account.Created };
+        ValidateAccount(db, tx, a);
+        var id = Scalar(db, tx, """
+            INSERT INTO Accounts(Name,Kind,ProfileId,Currency,Created,Restricted,Archived,Closed,Color,Icon,Notes,Bank,Number)
+            VALUES(@p0,@p1,@p2,@p3,@p4,@p5,0,0,@p6,@p7,@p8,@p9,@p10) RETURNING Id
+            """, a.Name.Trim(), a.Kind, a.ProfileId, a.Currency, a.Created, a.Restricted,
+            a.Color, a.Icon, a.Notes, a.Bank, a.Number);
+        SaveContainer(db, tx, a with { Id = id });
+        Audit(db, tx, "Create", "Account", id);
+        return id;
+    }
+
+    public void UpdateAccount(Account account) => Write((db, tx) =>
+    {
+        var old = FindAccount(db, tx, account.Id);
+        Require(old.Kind != AccountKind.InTransit, "In-transit accounts are managed automatically.");
+        Require(old.Kind == account.Kind && old.ProfileId == account.ProfileId &&
+            old.Currency == account.Currency && old.Created == account.Created,
+            "Account type, currency, profile and opening date cannot change after creation.");
+        Require(!old.Sealed || account.Sealed, "Use the opening and counting wizard to open a sealed container.");
+        Require(old.Closed == account.Closed, "Close a container through the opening wizard.");
+        Require(!old.Closed || !account.Sealed, "A closed container cannot be sealed.");
+        if (account.Archived || account.Sealed != old.Sealed) CheckNoPending(db, tx, old.Id);
+        ValidateAccount(db, tx, account);
+        Run(db, tx, """
+            UPDATE Accounts SET Name=@p1, Restricted=@p2, Archived=@p3, Color=@p4,
+                Icon=@p5, Notes=@p6, Bank=@p7, Number=@p8 WHERE Id=@p0
+            """, old.Id, account.Name.Trim(), account.Restricted, account.Archived,
+            account.Color, account.Icon, account.Notes, account.Bank, account.Number);
+        SaveContainer(db, tx, account);
+        Audit(db, tx, old.Archived == account.Archived ? "Edit" : account.Archived ? "Archive" : "Restore",
+            "Account", account.Id);
+        return true;
+    });
+
+    private static void CheckNoPending(SqliteConnection db, SqliteTransaction tx, long accountId) =>
+        Require(Scalar(db, tx, """
+            SELECT 1 FROM LedgerTransactions p
+            WHERE p.Kind='Pending' AND (p.AccountId=@p0 OR p.OtherId=@p0)
+              AND NOT EXISTS(SELECT 1 FROM LedgerTransactions c
+                WHERE c.OriginalId=p.Id AND c.Kind IN ('Completion','Reversal')) LIMIT 1
+            """, accountId) == 0, "Complete or reverse pending transfers first.");
+}
