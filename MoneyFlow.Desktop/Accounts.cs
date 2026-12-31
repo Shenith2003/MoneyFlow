@@ -61,6 +61,7 @@ public partial class MainWindow
                 Columns([1,1,1,1],Metric("Income",data.Income),Metric("Expenses",data.Expenses),Metric("Profit / loss",data.Income-data.Expenses),Metric("Net worth",data.Net)),
                 Txt($"Owner capital less drawings   {Money(cap)}   ·   {data.Accounts.Count} accounts",13,Muted))));
         }
+        People();
     }
     void EditAccount(Account? account=null,bool physical=false)
     {
@@ -69,8 +70,7 @@ public partial class MainWindow
         var a=account??new Account("",physical?AccountKind.PiggyBank:AccountKind.Wallet,ProfileId??profiles.First().Id,Currency,Created:DateTime.Today);
         var name=Box(a.Name);
         var kinds=Enum.GetValues<AccountKind>().Where(k=>k!=AccountKind.InTransit&&(a with{Kind=k}).Physical==physical).ToArray();
-        var kind=Pick(kinds.Select(FriendlyKind).ToArray(),Friendly(a.Kind));
-        string FriendlyKind(AccountKind k)=>Friendly(k);
+        var kind=Pick(kinds.Select(PlanAccountKind).ToArray(),PlanAccountKind(a.Kind));
         var profile=Pick(profiles,profiles.First(p=>p.Id==a.ProfileId));
         var currency=Pick(Currencies.Append(a.Currency).Distinct(),a.Currency);currency.IsEditable=true;
         var date=Day(a.Created); date.DisplayDateEnd=DateTime.Today;

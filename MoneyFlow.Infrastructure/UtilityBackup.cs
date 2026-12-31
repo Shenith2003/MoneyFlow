@@ -137,7 +137,7 @@ public sealed class BackupVault(string databasePath)
             return command.ExecuteScalar();
         }
         if (Read("PRAGMA application_id;") is not 0x4d464c57L ||
-            Read("PRAGMA user_version;") is not 1L ||
+            Read("PRAGMA user_version;") is not (1L or 2L) ||
             Read("PRAGMA integrity_check;") is not "ok" ||
             Read("PRAGMA foreign_key_check;") != null ||
             Read("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND lower(name) IN ('accounts','profiles','cashcounts','cashcountitems','auditlogs','ledgertransactions','ledgerentries');") is not 7L ||

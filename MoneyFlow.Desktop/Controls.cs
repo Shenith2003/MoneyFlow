@@ -147,7 +147,7 @@ public partial class MainWindow
         controls.HorizontalAlignment=HorizontalAlignment.Right;
         controls.Margin=new Thickness(22,16,22,20);
         var header = Txt(title,21,Ink,FontWeights.SemiBold); header.Margin=new Thickness(24,20,24,14);
-        var panel = new DockPanel();
+        var panel = new DockPanel{Background=Surface};
         DockPanel.SetDock(header,Dock.Top); DockPanel.SetDock(controls,Dock.Bottom);
         panel.Children.Add(header); panel.Children.Add(controls);
         panel.Children.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Padding=new Thickness(24,4,24,8),Content=content});

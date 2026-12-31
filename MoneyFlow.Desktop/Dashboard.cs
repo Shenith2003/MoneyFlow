@@ -23,7 +23,7 @@ public partial class MainWindow
         }
         strokes.Width=480;strokes.Height=370;strokes.ClipToBounds=false;
         var decoration=new Canvas{IsHitTestVisible=false}; decoration.Children.Add(strokes);
-        Canvas.SetRight(strokes,0); Canvas.SetBottom(strokes,-80);
+        Canvas.SetRight(strokes,-45); Canvas.SetBottom(strokes,-190);
         grid.Children.Add(decoration);grid.Children.Add(content);
         var frame=new Border{CornerRadius=new CornerRadius(14),Background=new LinearGradientBrush(Color.FromRgb(12,58,59),Color.FromRgb(12,111,88),25),Child=grid};
         grid.SizeChanged+=(_,_)=>grid.Clip=new RectangleGeometry(new Rect(grid.RenderSize),frame.CornerRadius.TopLeft,frame.CornerRadius.TopLeft);

@@ -7,7 +7,7 @@ namespace MoneyFlow.Infrastructure;
 /// <summary>Short-lived connections. Every mutation owns one immediate write transaction.</summary>
 public sealed partial class Ledger : ILedger
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     private const int ApplicationId = 0x4d464c57; // MFLW
     private readonly string connectionString;
     public string Path { get; }
@@ -43,6 +43,15 @@ public sealed partial class Ledger : ILedger
             }
             if (Scalar(db, tx, "SELECT 1 FROM LedgerTransactions WHERE Posted=0 LIMIT 1") != 0)
                 throw new InvalidDataException("Unfinished ledger entries detected. Restore a verified backup.");
+            if (version < 2)
+            {
+                using var stream = typeof(Ledger).Assembly.GetManifestResourceStream(
+                    "MoneyFlow.Infrastructure.Migrations.002Profiles.sql")
+                    ?? throw new InvalidDataException("The profile migration is missing.");
+                using var reader = new StreamReader(stream);
+                Run(db, tx, reader.ReadToEnd());
+                Run(db, tx, "PRAGMA user_version=2;");
+            }
             InitializePlans(db, tx);
             return true;
         });

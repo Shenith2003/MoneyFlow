@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS AllocationChanges(
+    Id INTEGER PRIMARY KEY,
+    AccountId INTEGER NOT NULL REFERENCES Accounts(Id),
+    Effective INTEGER NOT NULL CHECK(Effective>0)
+) STRICT;
+CREATE INDEX IF NOT EXISTS AllocationDates ON AllocationChanges(AccountId,Effective,Id);
+CREATE TABLE IF NOT EXISTS AccountShares(
+    ChangeId INTEGER NOT NULL REFERENCES AllocationChanges(Id),
+    ProfileId INTEGER NOT NULL REFERENCES Profiles(Id),
+    BasisPoints INTEGER NOT NULL CHECK(BasisPoints BETWEEN 1 AND 9999),
+    PRIMARY KEY(ChangeId,ProfileId)
+) STRICT;
+CREATE TABLE IF NOT EXISTS Contacts(
+    Id INTEGER PRIMARY KEY, ProfileId INTEGER NOT NULL REFERENCES Profiles(Id),
+    Name TEXT NOT NULL COLLATE NOCASE, Role TEXT NOT NULL, Details TEXT NOT NULL,
+    UNIQUE(ProfileId,Name)
+) STRICT;

@@ -33,13 +33,15 @@ public partial class MainWindow
         if(draft.AccountId!=0 && options.All(x=>x.Id!=draft.AccountId))throw new ArgumentException("Restore the archived account before using this entry.");
         var account=Pick(options,current);
         var kinds=Enum.GetValues<Kind>().Where(k=>!k.IsTransfer()&&k is not(Kind.Opening or Kind.Reversal)).ToList();
-        var kind=Pick(kinds.Select(k=>Friendly(k)),Friendly(draft.Kind));
+        var kind=Pick(kinds.Select(PlanActivity),PlanActivity(draft.Kind));
         var other=Pick(options,options.Find(a=>a.Id==draft.OtherId));
         var amount=Box(draft.Amount==0?"":Units(draft.Amount));
         var day=Day(draft.Date);var time=Box(draft.Date.ToString("HH:mm:ss"));
         var category=Pick(Db.Get("categories."+ProfileId,Db.Get("categories",DefaultCategories)).Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries));
         category.IsEditable=true;category.SelectedIndex=-1; category.Text=draft.Category;
-        var payee=Box(draft.Party);var desc=Box(draft.Description);var notes=Box(draft.Notes);
+        var payee=Pick(Db.Contacts(ProfileId).Select(c=>c.Name).Distinct());
+        payee.IsEditable=true;payee.SelectedIndex=-1;payee.Text=draft.Party;
+        var desc=Box(draft.Description);var notes=Box(draft.Notes);
         payee.LostKeyboardFocus+=(_,_)=>{
             if(string.IsNullOrWhiteSpace(category.Text)&&payee.Text.Trim().Length>0)
                 category.Text=Categorizer.Suggest(payee.Text,kinds[kind.SelectedIndex]==Kind.Income);

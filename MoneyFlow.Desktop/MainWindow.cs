@@ -80,7 +80,7 @@ public partial class MainWindow : Window
         dark=theme=="Dark" || theme=="System" && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0;
         System.Windows.Application.Current.ThemeMode=dark?System.Windows.ThemeMode.Dark:System.Windows.ThemeMode.Light;
         Accent=Paint(Db.Get("accent","#08735F")); Resources["Focus"]=Good;
-        Background=Ground; Foreground=Ink; navHost.Background=Surface; navHost.BorderBrush=Line;
+        main.Background=Background=Ground; Foreground=Ink; navHost.Background=Surface; navHost.BorderBrush=Line;
     }
     void Go(string page)
     {

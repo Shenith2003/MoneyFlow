@@ -52,6 +52,12 @@ A count can be saved with a discrepancy and no adjustment in an open account. Th
 
 Restricted and sealed are independent. A restriction excludes the balance from available cash. It is possible to move restricted money deliberately after opening the container. An archived balance remains owned. A savings target adds no asset.
 
+## Shared balances and contacts
+
+Business profiles → Allocate balance records an effective-dated split of a liquid asset. Enter secondary profile percentages to two decimal places, totaling less than 100. Each secondary amount rounds down to a whole minor unit. The owner keeps any remainder. Save zero for all secondary profiles to remove the allocation going forward. The shared balance report reads the latest allocation at the selected end date and lists each share separately.
+
+Allocations give a management view. The original profile retains transaction authority and accounting ownership. Income, expenses, asset statements and combined net worth continue to use the original account exactly once. Contacts belong to one profile. Changing a directory name does not rewrite payees on old receipts.
+
 ## Schema and recovery
 
 [001Ledger.sql](../MoneyFlow.Infrastructure/Migrations/001Ledger.sql) is embedded in the infrastructure assembly. A new SQLite file receives application ID `0x4d464c57` and schema version 1 in the migration transaction. The planning service installs its separately versioned [plan schema](../MoneyFlow.Infrastructure/Plans.cs) in that same transaction. The application refuses unrelated databases, unfinished journals and newer schema versions. It does not automatically downgrade a file.
@@ -59,6 +65,7 @@ Restricted and sealed are independent. A restriction excludes the balance from a
 | Tables | Content |
 | --- | --- |
 | Profiles, Accounts | Ownership, type, currency, opening date, restrictions, lifecycle and optional descriptive data |
+| AllocationChanges, AccountShares, Contacts | Migration [002Profiles.sql](../MoneyFlow.Infrastructure/Migrations/002Profiles.sql) upgrades version 1 to version 2 inside the same initialization transaction. It stores historical share changes and a per-profile contact directory. |
 | SavingsContainers | Extra physical state, opening and closing dates, purpose, location, target and deadline, keyed to Accounts |
 | LedgerTransactions | Immutable posted headers, references, idempotency key, plan link and serialized transaction details |
 | LedgerEntries | Ordered debit and credit lines. Account lines reference the exact account, profile and currency. System offsets use a named bucket |
