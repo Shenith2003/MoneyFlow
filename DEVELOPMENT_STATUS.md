@@ -7,6 +7,7 @@
 - A forced restore resolved the provider issue. The desktop now checks the local lock before opening the database, offers optional Windows Hello on supported devices and requires a verified safety backup to upgrade an older workspace. Session tests pass. Live biometric or PIN consent still needs a provisioned device and a human operator.
 - Windows smoke passed on 17 pages and 22 reports in both English and Sinhala and 16 cancelled dialogs, including receipt actions and profile subcategories. Two A4 PDF pages rendered Sinhala and wrapped text correctly. PDF exports are unencrypted image-based documents, limited to 5,000 rows or 200 pages. Use CSV or XLSX for machine-readable data.
 - Release passed 130 automated tests. Dashboard, register and report reads use matching period snapshots off the UI thread. A second smoke pass covered privacy mode while a register read was pending. The advisory check found no vulnerable packages among direct or transitive NuGet dependencies from the configured source.
+- The expanded suite passed 133 tests after correcting register values, physical savings activity and matching of statement fees. Smoke also verified recovering a newer account's receipt from an older register period and reading a generated English receipt with Windows OCR.
 - The previous preview results below are historical. They do not certify this candidate.
 
 ## 1.0.0 Windows preview

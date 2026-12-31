@@ -74,9 +74,13 @@ public partial class MainWindow
                 "මුල් දිනයේදී ගනුදෙනුව අවලංගු වේ. සටහන් දෙකම ඉතිහාසයේ පවතී. ගනුදෙනු පිටුවෙන් නැවත පිහිටුවිය හැක.")),Field("Reason",reason)),
             ()=>Db.RemoveJournal(id,Required(reason,"a reason")),Tr("Remove","ඉවත් කරන්න")))Refresh();
     }
-    void RecoveryList(Dictionary<long,Account> all,bool transfers)
+    void RecoveryList(bool transfers)
     {
-        var items=Db.Removed().Where(r=>(!transfers||r.Original.Kind.IsTransfer())&&
+        var removed=Db.Removed();
+        if(removed.Count==0)return;
+        // The bin covers all dates, including accounts opened after the visible period.
+        var all=Db.Accounts().ToDictionary(a=>a.Id);
+        var items=removed.Where(r=>(!transfers||r.Original.Kind.IsTransfer())&&
             (vm.Scope.Contains(all[r.Original.AccountId])||r.Original.OtherId is long id&&vm.Scope.Contains(all[id])
             ||r.Original.Payments?.Any(x=>vm.Scope.Contains(all[x.AccountId]))==true)).ToList();
         if(items.Count==0)return;

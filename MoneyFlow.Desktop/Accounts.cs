@@ -124,12 +124,7 @@ public partial class MainWindow
         {
             var ids=all.Select(a=>a.Id).ToHashSet();
             var history=Db.History();
-            var transfers=history.Where(j=>j.Data.Kind.IsTransfer()).Select(j=>j.Id).ToHashSet();
-            var money=history.Where(j=>j.Data.Kind.IsTransfer()||j.Data.Kind==Kind.Reversal&&transfers.Contains(j.Data.OriginalId??0))
-                .SelectMany(j=>j.Entries.Take(j.Data.Kind==Kind.Exchange||j.Data.Kind==Kind.Reversal?j.Entries.Count:2)
-                    .Where((e,index)=>e.AccountId is long id && ids.Contains(id) &&
-                        !(index+1<j.Entries.Count&&j.Entries[index+1].Bucket=="Expense"&&j.Entries[index+1].Category is "Transfer fee" or "ATM fee"))
-                    .Select(e=>(j.Data.Date,e.Amount))).ToList();
+            var money=Activity.SavingsMovements(history,ids).ToList();
             var last=money.Where(x=>x.Amount>0).Select(x=>(DateTime?)x.Date).Max();
             Add(Card(Stack(Columns([1,1,1],Metric("Total savings",all.Sum(a=>a.Balance)),Metric("Available",active.Where(a=>a.Spendable).Sum(a=>a.Balance)),
                 Metric("Sealed or restricted",all.Where(a=>a.Sealed||a.Restricted).Sum(a=>a.Balance))),RuleLine(),

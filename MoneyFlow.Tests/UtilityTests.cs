@@ -133,6 +133,38 @@ public sealed class UtilityTests : IDisposable
     }
 
     [Fact]
+    public void StatementMatchesBothCombinedAndSeparateTransferDebitsOnlyOnTheChargedAccount()
+    {
+        var transfer = ledger.Post(new Posting(Kind.Transfer, wallet, 100_000, Start.AddDays(1), pig,
+            Fee: 5_000, Reference: "R42"));
+        var importer = new StatementImporter(ledger);
+        var accounts = ledger.Accounts().ToDictionary(a => a.Id);
+        var map = new ImportMap(0, 1, 2, Reference: 3);
+        var source = new StatementSheet(["Date", "Details", "Amount", "Reference"],
+            [["2025-01-02", "ABC", "-1050", "R42"],
+             ["2025-01-02", "ABC", "-1000", "R42"],
+             ["2025-01-02", "Bank charge", "-50", "R42"],
+             ["2025-01-02", "Another purchase", "-1050", "R43"]], false);
+        var rows = importer.Preview(source, accounts[wallet], map);
+        Assert.All(rows.Take(3), row =>
+        {
+            Assert.Equal("Duplicate or matched", row.Status);
+            Assert.Null(row.Draft);
+        });
+        Assert.Equal("Possible match", rows[3].Status);
+        Assert.NotNull(rows[3].Draft);
+
+        var destination = new StatementSheet(source.Headers,
+            [["2025-01-02", "ABC", "1000", "R42"], ["2025-01-02", "ABC", "1050", "R42"]], false);
+        var credits = importer.Preview(destination, accounts[pig], map);
+        Assert.Null(credits[0].Draft);
+        Assert.Equal("Ready", credits[1].Status);
+
+        ledger.Reverse(transfer, Start.AddDays(2), "Mistaken transfer");
+        Assert.Equal("Ready", importer.Preview(source, accounts[wallet], map)[0].Status);
+    }
+
+    [Fact]
     public void BadBatchRollsBackEveryRow()
     {
         var sheet = new StatementSheet(["Date", "Details", "Value"],

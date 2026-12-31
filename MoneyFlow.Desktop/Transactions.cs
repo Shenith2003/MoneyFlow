@@ -112,9 +112,11 @@ public partial class MainWindow
                 library.Add(new(key,(string)status.SelectedItem,p with{Key=null,Date=DateTime.SpecifyKind(p.Date,DateTimeKind.Unspecified)})); SaveLibrary(library);return;
             }
             if(correction==null)VerifyDuplicate(p);
-            var details=$"{PlanActivity(k)}   ·   {Stamp(p.Date)}\n{a.Name}   {Money(p.Amount,a.Currency)}\n{p.Category}   {p.Description}";
-            if(paired)details+="\n"+Tr("Related account","අදාළ ගිණුම")+"   "+other.SelectedItem;
-            if(k==Kind.Split)details+="\n"+string.Join("\n",p.Categories!.Select(x=>x.Category+"   "+Money(x.Amount,a.Currency)).Concat(p.Payments!.Select(x=>accounts.Single(t=>t.Id==x.AccountId).Name+"   "+Money(x.Amount,a.Currency))));
+            var profiles=Db.Profiles().ToDictionary(x=>x.Id,x=>x.Name);
+            string Label(Account x)=>x.Name+" · "+profiles[x.ProfileId];
+            var details=$"{PlanActivity(k)}   ·   {Stamp(p.Date)}\n{Label(a)}   {Money(p.Amount,a.Currency)}\n{p.Category}   {p.Description}";
+            if(paired)details+="\n"+Tr("Related account","අදාළ ගිණුම")+"   "+Label(Selected<Account>(other));
+            if(k==Kind.Split)details+="\n"+string.Join("\n",p.Categories!.Select(x=>x.Category+"   "+Money(x.Amount,a.Currency)).Concat(p.Payments!.Select(x=>Label(accounts.Single(t=>t.Id==x.AccountId))+"   "+Money(x.Amount,a.Currency))));
             RequireConsent(details+"\n\n"+(correction==null?Tr("Post to the ledger?","මෙම ගනුදෙනුව සටහන් කරන්නද?"):Tr("Reverse the old entry and post this replacement?","පෙර ගනුදෙනුව ආපසු හරවා මෙම ගනුදෙනුව සටහන් කරන්නද?")));
             if(correction!=null)Db.Correct(correction.Value,p,"Correction of #"+correction);
             else if(saved!=null&&saved.Frequency!="Template")Db.PostScheduled(saved,p);
@@ -148,7 +150,7 @@ public partial class MainWindow
                 Add(new Expander{Header=Tr("Drafts, templates & scheduled entries","කෙටුම්පත්, ආකෘති සහ නියමිත ගනුදෙනු")+$"   ({saved.Count})",Content=panel});
             }
         }
-        RecoveryList(all,transfers);
+        RecoveryList(transfers);
         var area=Stack();
         void Filter()
         {
@@ -159,7 +161,7 @@ public partial class MainWindow
                 var hay=$"{j.Id} {p.Description} {p.Party} {p.Category} {p.Reference} {p.Tags} {p.Notes} {p.Method} {p.Status} {string.Join(' ',j.Entries.Select(e=>e.Category+" "+(e.AccountId is long id?all[id].Name:"")))}";
                 return hay.Contains(searchText,StringComparison.CurrentCultureIgnoreCase);
             }).ToList();
-            if(sortOrder=="Oldest")rows.Reverse();if(sortOrder=="Largest")rows=rows.OrderByDescending(j=>j.Data.Amount).ToList();
+            if(sortOrder=="Oldest")rows.Reverse();if(sortOrder=="Largest")rows=rows.OrderByDescending(j=>Math.Abs(vm.Scope.RegisterValue(j).Amount)).ToList();
             listPage=Math.Clamp(listPage,0,Math.Max(0,(rows.Count-1)/40));
             if(rows.Count==0)area.Children.Add(Empty("No matching entries","Try a different period, type or account filter."));
             else
@@ -180,13 +182,12 @@ public partial class MainWindow
         var primary=string.IsNullOrWhiteSpace(p.Description)?(string.IsNullOrWhiteSpace(p.Party)?PlanActivity(p.Kind):p.Party):p.Description;
         var target=p.OtherId is long id&&all.ContainsKey(id)?" → "+all[id].Name:"";
         var info=$"#{j.Id}  ·  {DateLabel(p.Date)}  ·  {account.Name}{target}  ·  "+(j.Reversed?Local("Reversed"):j.Completed?Local("Completed"):p.Kind==Kind.Pending?Local("Pending"):p.Category==""?PlanActivity(p.Kind):p.Category);
-        var change=j.Entries.Where(e=>e.AccountId==account.Id).Sum(e=>e.Amount);
-        var neutral=p.Kind.IsTransfer()||p.Kind is Kind.Opening or Kind.Reversal;
+        var (change,neutral)=vm.Scope.RegisterValue(j);
         var color=neutral?Muted:change>0?Good:Bad;
         var glyph=new Border{CornerRadius=new CornerRadius(10),Width=36,Height=36,Background=Ground,Child=Icon(neutral?"\uE8AB":change>0?"\uE74B":"\uE74A",15,color)};
         var details=Stack(Txt(primary,14,Ink,FontWeights.SemiBold),Txt(info,12,Muted));((FrameworkElement)details.Children[0]).Margin=new Thickness(0,0,0,3);
         var b=Btn("",()=>JournalDetail(j,all));b.Padding=new Thickness(3,6,3,6);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.BorderBrush=Brushes.Transparent;
-        b.Content=Columns([0,1,0],glyph,details,Txt((neutral||Private?"":change>0?"+ ":"− ")+Money(Math.Abs(p.Amount),account.Currency),14,neutral?Ink:color,FontWeights.SemiBold));
+        b.Content=Columns([0,1,0],glyph,details,Txt((neutral||Private?"":change>0?"+ ":"− ")+Money(Math.Abs(change),Currency),14,neutral?Ink:color,FontWeights.SemiBold));
         var menu=new ContextMenu();var detail=new MenuItem{Header=Tr("View journal & actions","ගනුදෙනුව හා ක්‍රියා බලන්න")};detail.Click+=(_,_)=>Safe(()=>JournalDetail(j,all));menu.Items.Add(detail);b.ContextMenu=menu;
         return b;
     }

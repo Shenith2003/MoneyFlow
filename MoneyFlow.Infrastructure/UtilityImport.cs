@@ -37,6 +37,14 @@ public sealed class StatementImporter(ILedger ledger)
         return date;
     }
 
+    // A bank may show a single debit including the fee or list both debits.
+    // Sum only the selected account's legs within a single active journal.
+    static IEnumerable<long> StatementAmounts(Journal journal, long accountId)
+    {
+        var amounts = journal.Entries.Where(e => e.AccountId == accountId).Select(e => e.Amount).ToArray();
+        return amounts.Length < 2 ? amounts : amounts.Append(amounts.Sum()).Distinct();
+    }
+
     public List<ImportCandidate> Preview(StatementSheet sheet, Account account, ImportMap map)
     {
         var columns = new[] { map.Date, map.Description, map.Amount, map.Debit, map.Credit, map.Reference }
@@ -47,7 +55,7 @@ public sealed class StatementImporter(ILedger ledger)
             throw new ArgumentException("Choose separate columns for date and description, plus either a signed amount or both debit and credit.");
         var all = ledger.History();
         var known = all.Where(j => !j.Reversed && j.Data.Kind != Kind.Reversal)
-            .SelectMany(j => j.Entries.Where(e => e.AccountId == account.Id).Select(e => (j.Data, e.Amount)))
+            .SelectMany(j => StatementAmounts(j, account.Id), (j, amount) => (j.Data, Amount: amount))
             .ToLookup(x => (x.Data.Date.Date, x.Amount), x => x.Data);
         var keys = all.Select(j => j.Data.Key).Where(key => !string.IsNullOrEmpty(key)).ToHashSet();
         var history = all.Where(j => j.Entries.Any(e => e.ProfileId == account.ProfileId)).ToList();
