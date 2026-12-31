@@ -22,10 +22,14 @@ public partial class App : System.Windows.Application
                 if (!first) { MessageBox.Show("MoneyFlow is already running in this Windows session.", "MoneyFlow"); Shutdown(); return; }
             }
             Directory.CreateDirectory(folder);
-            var db = new Ledger(Path.Combine(folder,"moneyflow.db"));
+            var path = Path.Combine(folder,"moneyflow.db");
+            var ticket = demo ? null : MoneyFlow.Desktop.MainWindow.VerifyStartupLock(path);
+            if(!demo && ticket==null){ Shutdown(); return; }
+            if(!demo && DatabaseProtection.RequiresMigration(path) && !DatabaseMigration.Run(path,ticket!)){ Shutdown(); return; }
+            var db = new Ledger(path);
             var shell = new MainWindow(db, demo, smoke);
             MainWindow = shell;
-            if (!shell.Start()) { Shutdown(); return; }
+            if (!shell.Start(ticket)) { Shutdown(); return; }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             shell.Show();
         }

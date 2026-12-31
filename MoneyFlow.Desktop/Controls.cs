@@ -31,11 +31,13 @@ public partial class MainWindow
     bool Private => vm.Private;
     bool Sinhala => vm.Sinhala;
     string Tr(string english, string sinhala) => Sinhala ? sinhala : english;
+    string Local(string key) => InterfaceText.Get(key, Sinhala);
+    CultureInfo DisplayCulture => Sinhala ? CultureInfo.GetCultureInfo("si-LK") : CultureInfo.InvariantCulture;
     string Money(long minor, string? currency = null) => Private ? "••••••" :
-        ((currency ?? Currency) == "LKR" && vm.Rupees ? "Rs." : currency ?? Currency) + " " + (minor/100m).ToString("N2", CultureInfo.InvariantCulture);
+        ((currency ?? Currency) == "LKR" && vm.Rupees ? Tr("Rs.","රු.") : currency ?? Currency) + " " + (minor/100m).ToString("N2", CultureInfo.InvariantCulture);
     long Amount(TextBox input, bool allowZero = false, bool signed = false) => Finance.Parse(input.Text, allowZero, signed);
-    string DateLabel(DateTime date) => date.ToString(vm.DateFormat,CultureInfo.InvariantCulture);
-    string Stamp(DateTime time) => DateLabel(time) + time.ToString(vm.Clock24 ? " HH:mm" : " hh:mm tt", CultureInfo.InvariantCulture);
+    string DateLabel(DateTime date) => date.ToString(vm.DateFormat,DisplayCulture);
+    string Stamp(DateTime time) => DateLabel(time) + time.ToString(vm.Clock24 ? " HH:mm" : " hh:mm tt", DisplayCulture);
     string Friendly(object value) => System.Text.RegularExpressions.Regex.Replace(value.ToString()!, "(?<=[a-z])(?=[A-Z])"," ");
     TextBlock Txt(string text, double size = 14, Brush? color = null, FontWeight? weight = null) => new()
     {
@@ -52,7 +54,7 @@ public partial class MainWindow
     }
     Button Btn(string label, Action click, bool primary = false)
     {
-        var b = new Button { Content = label, Background = primary ? Accent : Surface, Foreground = primary ? OnAccent : Ink,
+        var b = new Button { Content = Local(label), Background = primary ? Accent : Surface, Foreground = primary ? OnAccent : Ink,
             BorderBrush = primary ? Accent : Line, Style = (Style)FindResource("Action"),
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, VerticalAlignment=VerticalAlignment.Center };
         b.Click += (_,e) => { e.Handled = true; if (!b.IsEnabled) return; b.IsEnabled = false; try { Safe(click); } finally { b.IsEnabled = true; } };
@@ -63,8 +65,8 @@ public partial class MainWindow
         var b = Btn("",action);
         b.Content = Icon(glyph);
         b.Padding = new Thickness(10);
-        b.ToolTip = hint;
-        System.Windows.Automation.AutomationProperties.SetName(b,hint);
+        b.ToolTip = Local(hint);
+        System.Windows.Automation.AutomationProperties.SetName(b,Local(hint));
         return b;
     }
     TextBox Box(string text = "") => new(){ Text = text, MinWidth = 86, MinHeight = 35, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(10,5,10,5) };
@@ -91,10 +93,33 @@ public partial class MainWindow
             value is Account a ? $"{a.Name} · {a.Currency} · {profiles.GetValueOrDefault(a.ProfileId)}" : "";
         public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
-    DatePicker Day(DateTime? value = null) => new(){ SelectedDate = value ?? DateTime.Today, MinWidth = 145, MinHeight = 35 };
-    CheckBox Check(string label, bool value) => new(){ Content = label, IsChecked = value, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center };
+    // Apply only to built-in, noneditable choices. Canonical values survive a language change.
+    ComboBox LocalPick(IEnumerable items, object? selected = null)
+    {
+        var box=Pick(items,selected);
+        if (!Sinhala) return box;
+        var label=new FrameworkElementFactory(typeof(TextBlock));
+        label.SetBinding(TextBlock.TextProperty,new System.Windows.Data.Binding{Converter=new OptionCaption()});
+        label.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
+        box.ItemTemplate=new DataTemplate{VisualTree=label};
+        return box;
+    }
+    sealed class OptionCaption : System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,CultureInfo culture) =>
+            InterfaceText.Get(value?.ToString() ?? "",true);
+        public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+    }
+    DatePicker Day(DateTime? value = null)
+    {
+        var picker=new DatePicker { SelectedDate = value ?? DateTime.Today, MinWidth = 145, MinHeight = 35 };
+        if(Sinhala)picker.Language=System.Windows.Markup.XmlLanguage.GetLanguage("si-LK");
+        return picker;
+    }
+    CheckBox Check(string label, bool value) => new(){ Content = Local(label), Tag=label, IsChecked = value, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center };
     FrameworkElement Field(string label, FrameworkElement control)
     {
+        label=Local(label);
         var f = Stack(Txt(label, 12.5, Muted, FontWeights.SemiBold), control);
         ((FrameworkElement)f.Children[0]).Margin = new Thickness(0,0,0,5);
         System.Windows.Automation.AutomationProperties.SetName(control, label);
@@ -143,8 +168,8 @@ public partial class MainWindow
     }
     Window Host => OwnedWindows.OfType<Window>().LastOrDefault(w=>w.IsActive) ??
         System.Windows.Application.Current.Windows.OfType<Window>().LastOrDefault(w=>w.IsActive) ?? this;
-    void Info(string message) => MessageBox.Show(Host,message,"MoneyFlow",MessageBoxButton.OK,MessageBoxImage.Information);
-    bool Confirm(string message) => MessageBox.Show(Host,message,"MoneyFlow",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+    void Info(string message) => MessageBox.Show(Host,Local(message),"MoneyFlow",MessageBoxButton.OK,MessageBoxImage.Information);
+    bool Confirm(string message) => MessageBox.Show(Host,Local(message),"MoneyFlow",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     void RequireConsent(string message) { if (!Confirm(message)) throw new OperationCanceledException(); }
     bool Dialog(string title, UIElement content, Action? save = null, string submit = "Save", double width = 530)
     {
@@ -173,7 +198,7 @@ public partial class MainWindow
     }
     Border Empty(string title,string text, string? action = null, Action? click=null)
     {
-        var s=Stack(Heading(title),Txt(text,14,Muted));
+        var s=Stack(Heading(Local(title)),Txt(Local(text),14,Muted));
         if(action!=null && click!=null) Append(s,[Row(Btn(action,click,true))],14,0);
         return Card(s);
     }

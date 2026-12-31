@@ -60,11 +60,11 @@ public partial class MainWindow : Window
             if(act!=null){ e.Handled=true; Safe(act); }
         };
     }
-    internal bool Start()
+    internal bool Start(StartupTicket? ticket)
     {
         if (demo) PopulateExample();
         vm.Load(); ApplyTheme();
-        if(!InitializeProtection(Db.Path)) return false;
+        if(!InitializeProtection(Db.Path,ticket)) return false;
         Loaded += (_,_)=>{
             if(smoke){ RunSmoke(); return; }
             Safe(()=>{
