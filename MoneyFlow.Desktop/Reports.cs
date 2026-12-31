@@ -55,6 +55,7 @@ public partial class MainWindow
         string[] columns;
         var heading=Tr(report,report switch{"Income & expenses"=>"ආදායම් සහ වියදම්","Profit & loss"=>"ලාභ හා අලාභ","Cash flow"=>"මුදල් ප්‍රවාහය","Monthly"=>"මාසික","Balance sheet"=>"ශේෂ පත්‍රය",_=>report});
         Add(Apart(Heading(heading),Txt(DateLabel(From)+" – "+DateLabel(To)+"   ·   "+Currency,13,Muted)));
+        if(report is "Net worth history" or "Savings growth" or "Cash flow" or "Monthly")PeriodBars(s,report);
         switch(report)
         {
             case "Bills" or "Budgets" or "Loans" or "Goals":
@@ -69,7 +70,13 @@ public partial class MainWindow
                 var income=-selected.Where(e=>e.Bucket=="Income").Sum(x=>x.Amount);var expense=selected.Where(e=>e.Bucket=="Expense").Sum(x=>x.Amount);
                 foreach(var g in selected.GroupBy(x=>(x.Bucket,x.Category)).OrderBy(x=>x.Key.Bucket))
                     rows.Add([g.Key.Bucket,g.Key.Category,Money(g.Sum(e=>e.Bucket=="Income"?-e.Amount:e.Amount))]);
-                if(report=="Expense categories")Add(Metric("Total expenses",expense));
+                if(report=="Expense categories")
+                {
+                    Add(Metric("Total expenses",expense));
+                    Add(CompareBars("Largest categories",selected.GroupBy(x=>x.Category)
+                        .Select(g=>(g.Key,Sum:g.Sum(x=>x.Amount))).OrderByDescending(g=>g.Sum).Take(10)
+                        .Select(item=>(item.Key,item.Sum,(Action)(()=>{categoryFilter=item.Key;Refresh();}))).ToList()));
+                }
                 else Add(Card(Columns([1,1,1],Metric("Income",income),Metric("Expenses",expense),Metric("Profit / loss",income-expense))));
                 break;
             case "Daily" or "Weekly" or "Monthly" or "Annual":
