@@ -21,7 +21,7 @@ public class PlansTests : IDisposable
     public void Dispose()
     {
         try { db.Verify(); }
-        finally { File.Delete(file); }
+        finally { File.Delete(file); File.Delete(file + ".dpapi"); }
     }
 
     private Plan Bill() => new(PlanType.Subscription,"Internet",profile,"LKR",new(day,3500,Cycle.Monthly),[],"Services");

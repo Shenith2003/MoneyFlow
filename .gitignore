@@ -11,6 +11,9 @@ TestResults/
 *.sqlite3*
 *.mfb.partial
 security.dat
+security.dat.*.new
+*.dpapi
+*.snapshot*
 *.pfx
 *.pem
 .env*

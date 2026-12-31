@@ -9,7 +9,7 @@ public sealed partial class Ledger : ILedger
 {
     private const int SchemaVersion = 2;
     private const int ApplicationId = 0x4d464c57; // MFLW
-    private readonly string connectionString;
+    private readonly SqliteOpenMode mode;
     public string Path { get; }
     partial void InitializePlans(SqliteConnection db, SqliteTransaction tx);
 
@@ -18,11 +18,7 @@ public sealed partial class Ledger : ILedger
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         Path = System.IO.Path.GetFullPath(path);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = Path, ForeignKeys = true, Pooling = false, DefaultTimeout = 15,
-            Mode = SqliteOpenMode.ReadWriteCreate
-        }.ToString();
+        mode = DatabaseProtection.Prepare(Path);
         Write((db, tx) =>
         {
             var version = Scalar(db, tx, "PRAGMA user_version");
@@ -56,26 +52,10 @@ public sealed partial class Ledger : ILedger
             return true;
         });
         // Losing the original file while the app is open must not create a new database.
-        connectionString = new SqliteConnectionStringBuilder(connectionString)
-            { Mode = SqliteOpenMode.ReadWrite }.ToString();
+        mode = SqliteOpenMode.ReadWrite;
     }
 
-    public SqliteConnection Open()
-    {
-        var db = new SqliteConnection(connectionString);
-        try
-        {
-            db.Open();
-            Run(db, null, """
-                PRAGMA synchronous=FULL;
-                PRAGMA trusted_schema=OFF;
-                PRAGMA recursive_triggers=ON;
-                PRAGMA temp_store=MEMORY;
-                """);
-            return db;
-        }
-        catch { db.Dispose(); throw; }
-    }
+    public SqliteConnection Open() => DatabaseProtection.OpenLive(Path, mode);
 
     internal T Read<T>(Func<SqliteConnection, T> action)
     {

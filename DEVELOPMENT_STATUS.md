@@ -3,6 +3,7 @@
 ## 1.1.0 release candidate in development
 
 - Added journal recovery with linked offsets and audited reposting, verified receipt storage, profile category paths, atomic settings, parent budget matching and recurrence projections. The focused journal integration tests pass. UI and packaged release verification are in progress.
+- Encrypted SQLite storage and portable backups passed 31 focused tests including legacy migration, tamper detection and restore. The first desktop smoke launch used stale native dependencies and correctly refused to create a plaintext database. A fresh restore and Windows executable checks are required.
 - The previous preview results below are historical. They do not certify this candidate.
 
 ## 1.0.0 Windows preview

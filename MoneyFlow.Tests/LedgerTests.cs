@@ -28,7 +28,7 @@ public sealed partial class LedgerTests : IDisposable
     public void Dispose()
     {
         try { ledger.Verify(); }
-        finally { File.Delete(path); }
+        finally { File.Delete(path); File.Delete(path + ".dpapi"); }
     }
 
     private long Add(AccountKind kind, long opening = 0, string? name = null, bool restricted = false,

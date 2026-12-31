@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using SQLitePCL;
 
 namespace MoneyFlow.Infrastructure;
 
@@ -64,13 +66,13 @@ public sealed class BackupVault(string databasePath)
             {
                 using (var snapshot = new Snapshot(database))
                 {
-                    using (var live = Connect(database, SqliteOpenMode.ReadOnly))
-                    using (var copy = Connect(snapshot.Path, SqliteOpenMode.ReadWriteCreate))
+                    using (var live = DatabaseProtection.OpenLive(database, SqliteOpenMode.ReadOnly))
+                    using (var copy = snapshot.Open(SqliteOpenMode.ReadWriteCreate))
                     {
                         live.BackupDatabase(copy);
                         Validate(copy);
                     }
-                    Transform(snapshot.Path, temporary, password, true);
+                    Transform(snapshot.Path, temporary, password, true, snapshot.Key);
                 }
                 Verify(temporary, password);
                 File.Move(temporary, file);
@@ -85,8 +87,8 @@ public sealed class BackupVault(string databasePath)
         lock (ArchiveSync)
         {
             using var snapshot = new Snapshot(database);
-            Transform(file, snapshot.Path, password, false);
-            using var copy = Connect(snapshot.Path, SqliteOpenMode.ReadOnly);
+            Transform(file, snapshot.Path, password, false, snapshot.Key);
+            using var copy = snapshot.Open(SqliteOpenMode.ReadOnly);
             return Validate(copy);
         }
     }
@@ -96,39 +98,22 @@ public sealed class BackupVault(string databasePath)
         lock (ArchiveSync)
         {
             using var snapshot = new Snapshot(database);
-            Transform(file, snapshot.Path, password, false);
-            using var copy = Connect(snapshot.Path, SqliteOpenMode.ReadOnly);
+            Transform(file, snapshot.Path, password, false, snapshot.Key);
+            using var copy = snapshot.Open(SqliteOpenMode.ReadOnly);
             Validate(copy);
             // No writes to the live database until the incoming archive and a
             // safety copy of the current records have independently verified.
             lock (RestoreGate.Sync)
             {
                 var safety = Create(safetyFolder, password);
-                using var live = Connect(database, SqliteOpenMode.ReadWrite);
+                using var live = DatabaseProtection.OpenLive(database, SqliteOpenMode.ReadWrite);
                 copy.BackupDatabase(live);
                 return safety;
             }
         }
     }
 
-    static SqliteConnection Connect(string path, SqliteOpenMode mode)
-    {
-        var c = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path, Pooling = false, Mode = mode, ForeignKeys = true
-        }.ToString());
-        try
-        {
-            c.Open();
-            using var command = c.CreateCommand();
-            command.CommandText = "PRAGMA trusted_schema=OFF;";
-            command.ExecuteNonQuery();
-            return c;
-        }
-        catch { c.Dispose(); throw; }
-    }
-
-    static long Validate(SqliteConnection c)
+    internal static long Validate(SqliteConnection c)
     {
         object? Read(string query)
         {
@@ -136,12 +121,52 @@ public sealed class BackupVault(string databasePath)
             command.CommandText = query;
             return command.ExecuteScalar();
         }
+        var version = Read("PRAGMA user_version;");
         if (Read("PRAGMA application_id;") is not 0x4d464c57L ||
-            Read("PRAGMA user_version;") is not (1L or 2L) ||
+            version is not (1L or 2L) ||
             Read("PRAGMA integrity_check;") is not "ok" ||
-            Read("PRAGMA foreign_key_check;") != null ||
-            Read("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND lower(name) IN ('accounts','profiles','cashcounts','cashcountitems','auditlogs','ledgertransactions','ledgerentries');") is not 7L ||
-            Read("SELECT 1 FROM LedgerTransactions t WHERE t.Posted<>1 OR NOT EXISTS (SELECT 1 FROM LedgerEntries e WHERE e.TransactionId=t.Id) LIMIT 1;") != null ||
+            Read("PRAGMA foreign_key_check;") != null)
+            throw new InvalidDataException("The backup format or database integrity check failed.");
+
+        HashSet<string> Objects(string kind)
+        {
+            using var command = c.CreateCommand();
+            command.CommandText = "SELECT name FROM sqlite_schema WHERE type=$kind";
+            command.Parameters.AddWithValue("$kind", kind);
+            using var reader = command.ExecuteReader();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (reader.Read()) names.Add(reader.GetString(0));
+            return names;
+        }
+        var tables = Objects("table");
+        var triggers = Objects("trigger");
+        if (!tables.IsSupersetOf(["Accounts","Profiles","CashCounts","CashCountItems","AuditLogs",
+                "LedgerTransactions","LedgerEntries","SavingsContainers","Corrections","ExchangeRates","CountTransfers","UserSettings"]) ||
+            !triggers.IsSupersetOf(["BeginUnposted","NoJournalUpdate","NoJournalDelete","NewEntry",
+                "NoEntryUpdate","NoEntryDelete","CheckBalance","NoAuditUpdate","NoAuditDelete"]) ||
+            version is 2L && !tables.IsSupersetOf(["AllocationChanges","AccountShares","Contacts"]))
+            throw new InvalidDataException("The ledger schema is incomplete.");
+
+        // Independently versioned modules can be entirely absent in earlier
+        // backups. Reject partial installs and future versions before restore.
+        if (tables.Overlaps(["PlanningSchema","Plans","PlanAccounts","BillPayments"]) &&
+            (!tables.IsSupersetOf(["PlanningSchema","Plans","PlanAccounts","BillPayments"]) ||
+             Read("SELECT MAX(Version) FROM PlanningSchema;") is not 1L))
+            throw new InvalidDataException("This planning schema is incomplete or unsupported.");
+        if (tables.Overlaps(["JournalToolsSchema","ReceiptFiles","JournalReceipts","RemovedJournals","CategoryPaths"]))
+        {
+            if (!tables.IsSupersetOf(["JournalToolsSchema","ReceiptFiles","JournalReceipts","RemovedJournals","CategoryPaths"]) ||
+                !triggers.IsSupersetOf(["ReceiptFrozen","ReceiptPermanent"]) ||
+                Read("SELECT MAX(Version) FROM JournalToolsSchema;") is not 1L)
+                throw new InvalidDataException("This journal schema is incomplete or unsupported.");
+            using var command = c.CreateCommand();
+            command.CommandText = "SELECT Content,Digest FROM ReceiptFiles";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                if (!SHA256.HashData((byte[])reader.GetValue(0)).AsSpan().SequenceEqual((byte[])reader.GetValue(1)))
+                    throw new InvalidDataException("A stored receipt is damaged.");
+        }
+        if (Read("SELECT 1 FROM LedgerTransactions t WHERE t.Posted<>1 OR NOT EXISTS (SELECT 1 FROM LedgerEntries e WHERE e.TransactionId=t.Id) LIMIT 1;") != null ||
             Read("SELECT 1 FROM LedgerEntries e JOIN LedgerTransactions t ON e.TransactionId=t.Id WHERE e.Date<>t.Date LIMIT 1;") != null ||
             Read("SELECT 1 FROM LedgerEntries GROUP BY TransactionId, Currency HAVING SUM(Amount)<>0 LIMIT 1;") != null ||
             Read("SELECT 1 FROM CashCounts c JOIN CashCountItems i ON i.CountId=c.Id GROUP BY c.Id HAVING SUM(i.Value*i.Quantity)<>c.Actual LIMIT 1;") != null)
@@ -149,25 +174,31 @@ public sealed class BackupVault(string databasePath)
         return (long)Read("SELECT COUNT(*) FROM LedgerTransactions;")!;
     }
 
-    static void Transform(string input, string output, string password, bool encrypt)
+    static void Transform(string input, string output, string password, bool encrypt, byte[] snapshotKey)
     {
         ValidatePassword(password);
         using var source = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read);
         Span<byte> header = stackalloc byte[40]; // 8 magic, 16 salt, 8 nonce prefix, 8 plaintext length
         if (encrypt)
         {
-            "MFVAULT1"u8.CopyTo(header);
+            "MFVAULT2"u8.CopyTo(header);
             RandomNumberGenerator.Fill(header[8..32]);
             BinaryPrimitives.WriteInt64LittleEndian(header[32..], source.Length);
         }
-        else source.ReadExactly(header);
+        else if (source.ReadAtLeast(header, header.Length, false) != header.Length)
+            throw new InvalidDataException("The archive header is incomplete.");
         var length = BinaryPrimitives.ReadInt64LittleEndian(header[32..]);
-        if (!header[..8].SequenceEqual("MFVAULT1"u8) || length <= 0 || length > 1L << 40 ||
-            !encrypt && source.Length != header.Length + length + Tag * ((length + Chunk - 1) / Chunk))
+        bool legacy = header[..8].SequenceEqual("MFVAULT1"u8);
+        if ((!legacy && !header[..8].SequenceEqual("MFVAULT2"u8)) || length < 512 || length % 512 != 0 || length > 1L << 40 ||
+            !encrypt && source.Length != header.Length + (legacy ? 0 : DatabaseProtection.KeyBytes + Tag) +
+                length + Tag * ((length + Chunk - 1) / Chunk))
             throw new InvalidDataException("The archive is incomplete or has an unsupported format.");
 
-        using var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        if (encrypt) destination.Write(header);
+        // v1 contained a plaintext SQLite image *inside* its encrypted archive.
+        // Never materialize that image on disk. Stream it into SQLite-owned memory.
+        using var legacyImage = legacy ? new LegacyImage(length) : null;
+        using var destination = legacy ? null : new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        if (encrypt) destination!.Write(header);
         var key = AppCredential.Derive(password, header[8..24]);
         var data = new byte[Chunk];
         var result = new byte[Chunk];
@@ -176,6 +207,25 @@ public sealed class BackupVault(string databasePath)
             using var aes = new AesGcm(key, Tag);
             Span<byte> tag = stackalloc byte[Tag], nonce = stackalloc byte[12];
             header[24..32].CopyTo(nonce);
+            if (!legacy)
+            {
+                // V2 includes an independent one-use database key sealed under
+                // the archive passphrase. The live Windows key never leaves DPAPI.
+                BinaryPrimitives.WriteUInt32BigEndian(nonce[8..], uint.MaxValue);
+                Span<byte> sealedKey = stackalloc byte[DatabaseProtection.KeyBytes];
+                if (encrypt)
+                {
+                    aes.Encrypt(nonce, snapshotKey, sealedKey, tag, header);
+                    destination!.Write(sealedKey);
+                    destination.Write(tag);
+                }
+                else
+                {
+                    source.ReadExactly(sealedKey);
+                    source.ReadExactly(tag);
+                    aes.Decrypt(nonce, sealedKey, tag, snapshotKey, header);
+                }
+            }
             for (long offset = 0; offset < length; offset += Chunk)
             {
                 BinaryPrimitives.WriteUInt32BigEndian(nonce[8..], checked((uint)(offset / Chunk)));
@@ -186,17 +236,19 @@ public sealed class BackupVault(string databasePath)
                 if (encrypt)
                 {
                     aes.Encrypt(nonce, block, transformed, tag, header);
-                    destination.Write(transformed);
+                    destination!.Write(transformed);
                     destination.Write(tag);
                 }
                 else
                 {
                     source.ReadExactly(tag);
                     aes.Decrypt(nonce, block, tag, transformed, header);
-                    destination.Write(transformed);
+                    if (legacy) legacyImage!.Copy(result, size, offset);
+                    else destination!.Write(transformed);
                 }
             }
-            destination.Flush(true);
+            if (legacy) legacyImage!.ConvertInto(output, snapshotKey);
+            else destination!.Flush(true);
         }
         finally
         {
@@ -206,11 +258,50 @@ public sealed class BackupVault(string databasePath)
         }
     }
 
+    sealed class LegacyImage : IDisposable
+    {
+        private readonly long length;
+        private readonly IntPtr memory;
+        // Construct the managed provider before the first native allocation,
+        // including when verifying a legacy file before opening a ledger.
+        private readonly SqliteConnection source = new("Data Source=:memory:;Pooling=False");
+
+        public LegacyImage(long size)
+        {
+            if (size > 1L << 30) throw new InvalidDataException("Legacy archives above 1 GiB must be migrated using their original database.");
+            length = size;
+            memory = raw.sqlite3_malloc64(size + 32);
+            if (memory == IntPtr.Zero) throw new InvalidOperationException("Insufficient memory for a legacy snapshot.");
+            Marshal.Copy(new byte[32], 0, memory + (int)size, 32);
+        }
+        public void Copy(byte[] buffer, int count, long offset) => Marshal.Copy(buffer, 0, memory + (int)offset, count);
+
+        public void ConvertInto(string output, byte[] snapshotKey)
+        {
+            source.Open();
+            if (raw.sqlite3_deserialize(source.Handle, "main", memory, length, length, raw.SQLITE_DESERIALIZE_READONLY) != raw.SQLITE_OK)
+                throw new InvalidDataException("Unable to read the legacy database image.");
+            DatabaseProtection.ConvertLegacy(source, output, snapshotKey);
+        }
+
+        public void Dispose()
+        {
+            source.Dispose();
+            var blank = new byte[Chunk];
+            for (long offset = 0; offset < length; offset += Chunk)
+                Copy(blank, (int)Math.Min(Chunk, length - offset), offset);
+            raw.sqlite3_free(memory);
+        }
+    }
+
     sealed class Snapshot(string database) : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(database)!, $".snapshot-{Guid.NewGuid():N}.tmp");
+        public byte[] Key { get; } = RandomNumberGenerator.GetBytes(DatabaseProtection.KeyBytes);
+        public SqliteConnection Open(SqliteOpenMode mode) => DatabaseProtection.OpenEncrypted(Path, mode, Key);
         public void Dispose()
         {
+            CryptographicOperations.ZeroMemory(Key);
             foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
                 File.Delete(Path + suffix);
         }
