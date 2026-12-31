@@ -7,6 +7,20 @@ namespace MoneyFlow.Tests;
 public sealed partial class LedgerTests
 {
     [Fact]
+    public void PeriodSnapshotUsesMatchingJournalAndClosingDates()
+    {
+        var id=Add(AccountKind.Wallet,10000);
+        var spend=ledger.Post(new(Kind.Expense,id,1500,Day,Category:"Travel"));
+        var cut=Day.AddMinutes(1);
+        ledger.Reverse(spend,Day.AddHours(1),"Wrong row");
+        var view=ledger.Snapshot(Day,cut);
+        Assert.Equal(8500,view.Accounts.Single(a=>a.Id==id).Balance);
+        Assert.False(view.History.Single(x=>x.Id==spend).Reversed);
+        Assert.Equal(10000,ledger.Snapshot(Day,Day.AddDays(1)).Accounts.Single(a=>a.Id==id).Balance);
+        Assert.Throws<ArgumentException>(()=>ledger.Snapshot(cut,Day));
+    }
+
+    [Fact]
     public void RemovalAndRecoveryAreAtomicAndHistorical()
     {
         var id=Add(AccountKind.Wallet,10000);

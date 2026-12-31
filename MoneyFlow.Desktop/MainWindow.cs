@@ -55,6 +55,7 @@ public partial class MainWindow : Window
         SizeChanged+=(_,_)=>{ navHost.Width=ActualWidth<1150 ? 202 : 230; Body.Margin=new Thickness(ActualWidth<1150?18:28,6,ActualWidth<1150?18:28,30); };
         PreviewKeyDown+=(_,e)=>{
             if(Keyboard.Modifiers!=ModifierKeys.Control || Db.Profiles().Count==0) return;
+            if(Private && e.Key is not (Key.H or Key.L))return;
             Action? act=e.Key switch {Key.N=>QuickAdd, Key.T=>()=>Transfer(), Key.F=>()=>Go("Transactions"), Key.H=>HideAmounts,
                 Key.L when HasLock=>LockSession, _=>null};
             if(act!=null){ e.Handled=true; Safe(act); }
@@ -69,6 +70,7 @@ public partial class MainWindow : Window
             if(smoke){ RunSmoke(); return; }
             Safe(()=>{
                 if(Db.Profiles().Count==0) Welcome(); else Refresh();
+                WatchSystem();
                 if(!demo) StartReminders();
             });
         };
@@ -92,21 +94,23 @@ public partial class MainWindow : Window
     void HideAmounts(){ vm.Private=!Private; Refresh(); }
     void Refresh()
     {
+        generation++;
+        pageReady=Task.CompletedTask;
+        if(themeChanged){themeChanged=false;ApplyTheme();}
+        if(displayedDate!=DateTime.Today){displayedDate=DateTime.Today;vm.SetPeriod(vm.Period);}
         if(Db.Profiles().Count==0 && vm.Page!="Backup"){ Welcome(); return; }
+        if(Private){Body.Children.Clear();CoverWorkspace();return;}
         navHost.Visibility=Visibility.Visible; headerHost.Visibility=Visibility.Visible;
         BuildChrome();
         Body.Children.Clear();
         switch(vm.Page)
         {
-            case "Dashboard": Dashboard(); break;
+            case "Dashboard" or "Transactions" or "Transfers" or "Reports": pageReady=ReadPage(generation); break;
             case "Accounts": ShowAccounts(false); break;
             case "Savings": ShowAccounts(true); break;
-            case "Transactions": Transactions(false); break;
-            case "Transfers": Transactions(true); break;
             case "Reconciliation": Reconciliations(); break;
             case "Profiles": Profiles(); break;
             case "Settings": Settings(); break;
-            case "Reports": Reports(); break;
             case "Loans": ShowLoans(); break;
             case "Bills": ShowBills(); break;
             case "Goals": ShowGoals(); break;
@@ -169,6 +173,7 @@ public partial class MainWindow : Window
     }
     void QuickAdd()
     {
+        if(Private)return;
         var w = new ContextMenu();
         void Link(string label, Action action)
         {

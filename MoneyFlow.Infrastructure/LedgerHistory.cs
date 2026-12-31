@@ -4,10 +4,21 @@ using System.Text.Json;
 
 namespace MoneyFlow.Infrastructure;
 
+public record PeriodSnapshot(IReadOnlyList<Account> Accounts,IReadOnlyList<Journal> History);
+
 public sealed partial class Ledger
 {
     public IReadOnlyList<Journal> History(DateTime? from = null, DateTime? to = null) =>
         Read(db => ReadJournals(db, null, from ?? DateTime.MinValue, to ?? DateTime.MaxValue));
+
+    // A register and its closing balances must reflect one SQLite read snapshot.
+    public PeriodSnapshot Snapshot(DateTime from, DateTime to) => Read(db=>{
+        if(to<from)throw new ArgumentException("The end date must follow the start date.");
+        using var tx=db.BeginTransaction(deferred:true);
+        var result=new PeriodSnapshot(ReadAccounts(db,tx,to),ReadJournals(db,tx,from,to));
+        tx.Commit();
+        return result;
+    });
 
     private static Journal FindJournal(SqliteConnection db, SqliteTransaction tx, long id) =>
         ReadJournals(db, tx, DateTime.MinValue, DateTime.MaxValue, id).SingleOrDefault()

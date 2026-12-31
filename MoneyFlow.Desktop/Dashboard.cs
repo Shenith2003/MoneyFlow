@@ -48,13 +48,12 @@ public partial class MainWindow
             Db.Set("cards",string.Join('|',chosen));
         }))Refresh();
     }
-    void Dashboard()
+    void Dashboard(Summary summary,IReadOnlyList<Account> accounts)
     {
-        var summary=vm.Summary();
         var cards=Db.Get("cards",string.Join('|',DashboardCards)).Split('|');
         bool See(int i)=>cards.Contains(DashboardCards[i]);
         Add(Filters(GlyphButton("\uE713","Customize dashboard",PickCards)));
-        if(!Db.Accounts().Any())
+        if(accounts.Count==0 && !Db.Accounts().Any())
         {
             Add(Empty(Tr("Start with your wallet","ඔබේ පසුම්බියෙන් ආරම්භ කරන්න"),Tr("Enter the cash you already hold as an opening balance. It will stay out of this month’s income.","ඔබ සතු මුදල් ආරම්භක ශේෂය ලෙස ඇතුළත් කරන්න."),Tr("Add account","ගිණුමක් එක් කරන්න"),()=>EditAccount()));
             return;
@@ -81,7 +80,7 @@ public partial class MainWindow
         }
         Section(1,2,()=>FlowChart(summary),()=>Distribution(s));
         Section(3,4,()=>{
-            var all=Db.Accounts().ToDictionary(x=>x.Id);
+            var all=accounts.ToDictionary(x=>x.Id);
             var list=Stack(Apart(Heading(Tr("Recent transactions","මෑත ගනුදෙනු")),Btn(Tr("View all","සියල්ල"),()=>Go("Transactions"))));
             foreach(var j in s.Journals.Take(5))Append(list,[JournalRow(j,all)],6,0);
             if(s.Journals.Count==0)Append(list,[Txt(Tr("No entries in this period.","මෙම කාලයේ ගනුදෙනු නොමැත."),14,Muted)],14,0);

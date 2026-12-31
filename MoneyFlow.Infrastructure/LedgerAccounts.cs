@@ -58,8 +58,11 @@ public sealed partial class Ledger
             0,NULL,NULL FROM Accounts a LEFT JOIN SavingsContainers s ON s.AccountId=a.Id WHERE a.Id=@p0
             """, MapAccount, id).SingleOrDefault() ?? throw new InvalidOperationException("Choose an existing account.");
 
-    public IReadOnlyList<Account> Accounts(DateTime? asOf = null) => Read(db =>
-        Query(db, null, AccountFields + """
+    public IReadOnlyList<Account> Accounts(DateTime? asOf = null) =>
+        Read(db=>ReadAccounts(db,null,asOf??DateTime.MaxValue));
+
+    private static List<Account> ReadAccounts(SqliteConnection db, SqliteTransaction? tx, DateTime asOf) =>
+        Query(db, tx, AccountFields + """
             COALESCE((SELECT SUM(Amount) FROM LedgerEntries WHERE AccountId=a.Id AND Date<=@p0),0),
             c.Date,c.Actual
             FROM Accounts a
@@ -67,7 +70,7 @@ public sealed partial class Ledger
             LEFT JOIN CashCounts c ON c.Id=(SELECT Id FROM CashCounts
                 WHERE AccountId=a.Id AND Date<=@p0 ORDER BY Date DESC,Id DESC LIMIT 1)
             WHERE a.Created<=@p0 ORDER BY a.Id
-            """, MapAccount, asOf ?? DateTime.MaxValue));
+            """, MapAccount, asOf);
 
     private static void ValidateAccount(SqliteConnection db, SqliteTransaction tx, Account account)
     {

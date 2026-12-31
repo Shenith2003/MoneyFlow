@@ -44,13 +44,12 @@ public partial class MainWindow
         output.IsEnabled=rows.Length>0&&!Private;
         return Stack(Apart(Row(info,nav),output),content);
     }
-    void Reports()
+    void Reports(Summary s,PeriodSnapshot data)
     {
         var picker=SizeTo(LocalPick(ReportNames,report),Sinhala?245:214);
         picker.SelectionChanged+=(_,_)=>{report=Selected<string>(picker);categoryFilter=null;Safe(Refresh);};
         Add(Filters(picker));
-        var s=vm.Summary();
-        var accounts=Db.Accounts(To);
+        var accounts=data.Accounts;
         var all=accounts.ToDictionary(a=>a.Id);
         var entries=s.Journals.SelectMany(j=>j.Entries.Where(e=>e.AccountId is long id&&vm.Scope.Contains(all[id])).Select(e=>(j,e))).ToList();
         var rows=new List<string[]>();
@@ -99,7 +98,7 @@ public partial class MainWindow
                 rows.AddRange(Position(s).Select(x=>new[]{Local(x.Item1),Money(x.Item2)}));Add(Distribution(s));break;
             case "Profile comparison":
                 columns=["Profile","Income","Expenses","Net","Net worth"];
-                var h=Db.History(From,To);
+                var h=data.History;
                 foreach(var p in Db.Profiles().Where(x=>ProfileId==null||x.Id==ProfileId))
                 {
                     var summary=Summary.Calculate(vm.Scope with{ProfileId=p.Id},accounts,h);
