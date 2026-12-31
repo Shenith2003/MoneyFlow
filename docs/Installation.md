@@ -4,7 +4,7 @@ MoneyFlow 1.0.0 is a preview for 64-bit Windows. It was tested on Windows 11 x64
 
 ## Portable package
 
-1. Extract `MoneyFlow-1.0.0-win-x64.zip` to a folder you own. Compare the ZIP against its supplied SHA-256 file with `Get-FileHash .\MoneyFlow-1.0.0-win-x64.zip`. A matching hash detects damage in transit. This preview has no code-signing certificate. Only run a build from a source you trust.
+1. Compare the ZIP against its supplied SHA-256 file with `certutil.exe -hashfile .\MoneyFlow-1.0.0-win-x64.zip SHA256`. A matching hash detects damage in transit. Extract the ZIP to a folder you own. This preview has no code-signing certificate. Only run a build from a source you trust.
 2. Open `MoneyFlow.exe`. It includes the .NET desktop runtime and extracts native components into the Windows per-user temporary location at startup. No subscription, bank sign-in or network connection is required.
 3. Select a language, personal or business profile and currency, then add a wallet. For instructions see [User Guide](UserGuide.md). To restore a previous installation choose **Restore from backup** on the welcome screen.
 4. Secure your computer and set up [backups](Backup.md) before relying on the application. Keep a separate copy of linked receipts.

@@ -2,7 +2,7 @@
 
 ## 1.0.0 Windows preview
 
-Release candidate validation is underway. Treat the build as a preview for evaluation with separate test records. It has not been independently audited or approved for production accounting.
+The portable Windows x64 preview is available for evaluation with separate test records. It has not been independently audited or approved for production accounting.
 
 ### Delivered scope
 
@@ -18,6 +18,8 @@ Release candidate validation is underway. Treat the build as a preview for evalu
 The initial workspace contained no project files. The Windows development machine has .NET SDK 10.0.200 and a Windows x64 desktop runtime. The Release build passed with zero warnings and zero errors. The current automated run passed 85 tests with no failures. Tests cover financial invariants, migrations, rollback and persistence, backup integrity, schedule retries, allocations, imports, local assistant parsing, reporting, and a 10,000-journal workload. See [ledger measurements](docs/Ledger.md).
 
 The interactive Windows smoke harness rendered 17 pages and 22 report choices, opened and cancelled six dialogs, checked the masked amount, and applied Sinhala and dark and light modes. Screenshots were inspected for onboarding, dashboard, transaction list, physical savings, reports and key dialogs. A sample-only self-contained executable launched and passed the smoke test. The NuGet direct and transitive advisory scan reported no vulnerable packages after upgrading the native SQLite bundle. These checks do not validate every UI interaction, data format, printing driver or operating system.
+
+The packaging run rebuilt and retested the solution and ran the published executable in a separate temporary workspace. The first archive script encountered an unavailable PowerShell file-hash command after publishing. The replacement uses .NET streams to compare each ZIP entry with its source and creates a separate SHA-256 checksum. The archive is restricted to the program, guides and schema references.
 
 ### Limitations and next checks
 
