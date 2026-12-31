@@ -36,8 +36,9 @@ public static class ReceiptReader
     public static bool Available => OperatingSystem.IsWindows() && Trusted(Home) && Trusted(Exe)
         && Trusted(Models) && Trusted(Path.Combine(Models, "eng.traineddata"));
 
-    public static async Task<string> ReadAsync(byte[] png, bool sinhala)
+    public static async Task<string> ReadAsync(byte[] png, bool sinhala, CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (!Available) throw new InvalidOperationException("Tesseract OCR with English data is unavailable.");
         if (png.Length > 32 * 1024 * 1024 || !png.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
             throw new InvalidDataException("Supply a PNG under 32 MB.");
@@ -53,7 +54,8 @@ public static class ReceiptReader
         options.Environment["PATH"] = Home + ";" + Environment.SystemDirectory;
         options.Environment.Remove("TESSDATA_PREFIX");
         using var process = Process.Start(options) ?? throw new InvalidOperationException("Cannot start OCR.");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
         try
         {
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
@@ -66,7 +68,10 @@ public static class ReceiptReader
             string text = await output;
             return text[..Math.Min(text.Length, 16_384)].Trim();
         }
-        catch (OperationCanceledException) { throw new TimeoutException("Recognition exceeded 30 seconds. Try cropping the receipt."); }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        {
+            throw new TimeoutException("Recognition exceeded 30 seconds. Try cropping the receipt.");
+        }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
     }
 }

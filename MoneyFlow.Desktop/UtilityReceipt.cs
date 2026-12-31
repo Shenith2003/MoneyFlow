@@ -20,18 +20,17 @@ public partial class MainWindow
         var open = new OpenFileDialog { Filter = Tr("JPEG and PNG receipts", "JPEG සහ PNG රිසිට්පත්") + "|*.jpg;*.jpeg;*.png" };
         if (open.ShowDialog(Host) != true) return;
         string path = open.FileName;
-        if (new Uri(path).IsUnc || new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network)
-            throw new ArgumentException("Choose an image on a local drive.");
-        var image = UtilityWork("Preparing receipt…", () =>
+        var (image,receipt) = UtilityWork("Preparing receipt…", () =>
         {
-            using var file = File.OpenRead(path);
-            if (file.Length > 16 * 1024 * 1024) throw new InvalidDataException("Choose a receipt below 16 MB.");
+            // Decode, recognize and store exactly the bytes the user reviewed.
+            var original=ReadChosenReceipt(path);
+            using var file=new MemoryStream(original.Content,writable:false);
             var decoder = BitmapDecoder.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
             if (decoder is not JpegBitmapDecoder and not PngBitmapDecoder)
                 throw new InvalidDataException("Choose a JPEG or PNG receipt.");
             var source = decoder.Frames.First();
             if ((long)source.PixelWidth * source.PixelHeight > 24_000_000) throw new InvalidDataException("Resize this receipt below 24 megapixels.");
-            using var stream = File.OpenRead(path);
+            using var stream = new MemoryStream(original.Content,writable:false);
             var pixels = new BitmapImage();
             pixels.BeginInit();
             pixels.CacheOption = BitmapCacheOption.OnLoad;
@@ -40,7 +39,7 @@ public partial class MainWindow
             else pixels.DecodePixelHeight = Math.Min(source.PixelHeight, 2800);
             pixels.EndInit();
             pixels.Freeze();
-            return pixels;
+            return (pixels,original);
         });
         var name = Box();
         var amount = Box();
@@ -53,24 +52,50 @@ public partial class MainWindow
         results.TextWrapping = TextWrapping.Wrap;
         results.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         var controls = Stack(Field("Paid from", selected), Field("Merchant", name), Field($"{Local("Total")} · {Currency}", amount), Field("Date", when));
-        if (ReceiptReader.Available)
+        if (OfflineOcr.Available)
         {
-            Append(controls, [Row(Btn("Read with local OCR", () =>
+            CancellationTokenSource? active = null;
+            Button read = null!;
+            async void ReadOrCancel()
             {
-                bool useSinhala = Sinhala;
-                var text = UtilityWork("Reading receipt locally…", () =>
+                if (active != null) { active.Cancel(); return; }
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                active = timeout;
+                try
                 {
-                    var encoder = new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(image, PixelFormats.Gray8, null, 0)));
-                    using var png = new MemoryStream();
-                    encoder.Save(png);
-                    return ReceiptReader.ReadAsync(png.ToArray(), useSinhala).GetAwaiter().GetResult();
-                });
-                results.Text = text.Length == 0 ? Local("No text recognized.") : text;
-                var fields = ReceiptFields.Parse(text);
-                if (name.Text == "") name.Text = fields.Merchant;
-                if (amount.Text == "" && fields.Total.HasValue) amount.Text = Finance.Units(fields.Total.Value);
-            })), results], 10, 0);
+                    bool useSinhala = Sinhala;
+                    read.Content = Tr("Cancel reading", "කියවීම නවත්වන්න");
+                    results.Text = Local("Reading receipt locally…");
+                    var text = await Task.Run(() => OfflineOcr.ReadAsync(image, useSinhala, timeout.Token));
+                    timeout.Token.ThrowIfCancellationRequested();
+                    if (!read.IsLoaded || Private) return;
+                    results.Text = text.Length == 0
+                        ? Tr("No text recognized. Enter the details manually.", "පෙළ හඳුනාගත නොහැකි විය. විස්තර අතින් ඇතුළත් කරන්න.")
+                        : text;
+                    var fields = ReceiptFields.Parse(text);
+                    if (name.Text == "") name.Text = fields.Merchant;
+                    if (amount.Text == "" && fields.Total.HasValue) amount.Text = Finance.Units(fields.Total.Value);
+                }
+                catch (OperationCanceledException)
+                {
+                    results.Text = Tr("Reading stopped. Enter the details manually or try again.",
+                        "කියවීම නවත්වා ඇත. විස්තර අතින් ඇතුළත් කරන්න හෝ නැවත උත්සාහ කරන්න.");
+                }
+                catch (Exception)
+                {
+                    // Keep manual review available if an optional local recognition engine fails.
+                    results.Text = Tr("Could not read this image. Enter the details manually.",
+                        "රූපය කියවීමට නොහැකි විය. විස්තර අතින් ඇතුළත් කරන්න.");
+                }
+                finally
+                {
+                    active = null;
+                    read.Content = Local("Read with local OCR");
+                }
+            }
+            read = Btn("Read with local OCR", ReadOrCancel);
+            read.Unloaded += (_, _) => active?.Cancel();
+            Append(controls, [Row(read), results], 10, 0);
         }
         var preview = new Image { Source = image, Stretch = Stretch.Uniform, MaxHeight = 490 };
         Posting? draft = null;
@@ -81,8 +106,8 @@ public partial class MainWindow
             var account = accounts[selected.SelectedIndex];
             draft = new Posting(Kind.Expense, account.Id, Amount(amount),
                 when.SelectedDate ?? throw new ArgumentException("Choose a date."),
-                Category: Categorizer.Suggest(name.Text, false), Party: name.Text.Trim(), Attachment: Path.GetFileName(path))
-                { NewReceipt = ReadChosenReceipt(path) };
+                Category: Categorizer.Suggest(name.Text, false), Party: name.Text.Trim(), Attachment: receipt.Name)
+                { NewReceipt = receipt };
         }, "Review expense", 800)) EditTransaction(draft!);
     }
 }

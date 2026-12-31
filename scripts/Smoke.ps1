@@ -4,6 +4,8 @@ $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
 $result=Join-Path $root "artifacts/smoke/result.txt"
 if (Test-Path -LiteralPath $result) { Remove-Item -LiteralPath $result }
+$failure=Join-Path $root "smoke-error.txt"
+if (Test-Path -LiteralPath $failure) { Remove-Item -LiteralPath $failure }
 $binary=(Resolve-Path -LiteralPath $Executable).Path
 $proc=Start-Process -FilePath $binary -ArgumentList "--smoke" -WorkingDirectory $root -WindowStyle Hidden -PassThru
 if (!$proc.WaitForExit(300000)) {

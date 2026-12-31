@@ -62,6 +62,24 @@ public partial class MainWindow
         JournalDetail(Db.History().First(j=>j.Data.Kind==Kind.Expense),Db.Accounts().ToDictionary(a=>a.Id));
         if(dialogCount-before!=8||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
     }
+    async Task ExerciseHistoricalRecovery()
+    {
+        if(!smoke||!demo)throw new InvalidOperationException("This check requires a fresh sample workspace.");
+        var id=Db.CreateAccount(new("Temporary sample",AccountKind.Wallet,Db.Profiles().First().Id,Created:DateTime.Today),1000);
+        var document=new Receipt("sample.csv","example,1.25"u8.ToArray());
+        var expense=Db.Post(new Posting(Kind.Expense,id,125,DateTime.Now,Category:"Food / Drinks",Attachment:document.Name){NewReceipt=document});
+        Db.RemoveJournal(expense,"Sample duplicate");
+        vm.From=DateTime.Today.AddMonths(-1);vm.To=DateTime.Today.AddTicks(-1);vm.SetPeriod("Custom range");
+        Go("Transactions");await pageReady;
+        var bin=Body.Children.OfType<System.Windows.Controls.Expander>().Single();
+        bin.IsExpanded=true;UpdateLayout();
+        var replacement=Db.RestoreJournal(expense);
+        var attachment=Db.Receipts(replacement).Single();
+        if(!Db.ReadReceipt(replacement,attachment.Id).Content.SequenceEqual(document.Content)
+            || Db.Accounts().Single(a=>a.Id==id).Balance!=875 || Db.Removed().Count!=0)
+            throw new Exception("Receipt recovery or wallet balance was incorrect.");
+        vm.SetPeriod("This month");Db.Verify();
+    }
     async void RunSmoke()
     {
         var root=Path.Combine(Environment.CurrentDirectory,"artifacts","smoke");Directory.CreateDirectory(root);
@@ -82,17 +100,19 @@ public partial class MainWindow
             foreach(var name in ReportNames){ report=name;Go("Reports");await pageReady;UpdateLayout();}
             ExerciseDialogs();
             Db.Verify();CheckReportPdf(root);
+            var ocrStatus=await OfflineOcr.SmokeAsync();
             Db.Set("theme","Dark");Db.Set("language","සිංහල");vm.Load();ApplyTheme();
             Width=1050;Height=740;Go("Dashboard");await Capture("Sinhala");
             if(!dark||!Sinhala)throw new Exception("Language or theme was not applied.");
             foreach(var p in Pages){Go(p.Key);await Capture("si-"+p.Key);}
             foreach(var name in ReportNames){report=name;Go("Reports");await pageReady;UpdateLayout();}
             ExerciseDialogs();
+            await ExerciseHistoricalRecovery();
             Go("Transactions");var pending=pageReady;
             vm.Private=true;Go("Dashboard");await pending;await Capture("Privacy");
             if(Body.Children.Count!=1||nav.Content!=null||headerHost.Child!=null)throw new Exception("Private view revealed financial details.");
             if(Money(1000).Contains("10"))throw new Exception("Privacy masking failed.");
-            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • privacy • dark and light");
+            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • privacy • dark and light");
             System.Windows.Application.Current.Shutdown(0);
         }
         catch(Exception ex){File.WriteAllText(Path.Combine(root,"result.txt"),ex.ToString());System.Windows.Application.Current.Shutdown(1);}

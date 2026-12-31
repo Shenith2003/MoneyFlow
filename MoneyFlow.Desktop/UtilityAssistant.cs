@@ -98,8 +98,11 @@ public partial class MainWindow
         Append(checks, [Row(Btn("Transactions", () => Go("Transactions")), Btn("Reconcile", () => Go("Reconciliation")))], 10, 0);
         Add(Pair(Card(notes), Card(checks)),
             Card(Stack(Heading(Tr("Import a receipt", "රිසිට්පතක් එක් කරන්න")),
-                Txt(Local(ReceiptReader.Available ? "Local Tesseract OCR available. Review all extracted values." :
-                    "View an image and enter the total manually. Optional Tesseract OCR is unavailable."), 13, Muted),
+                Txt(OfflineOcr.Available
+                    ? Tr("Local OCR is available. Review all recognized values.",
+                        "මෙම පරිගණකයේ OCR පහසුකම ඇත. හඳුනාගත් සියලු අගයන් පරීක්ෂා කරන්න.")
+                    : Tr("View a receipt image and enter the details manually. Local OCR is unavailable.",
+                        "රිසිට්පත බලා විස්තර අතින් ඇතුළත් කරන්න. මෙම පරිගණකයේ OCR පහසුකම නොමැත."), 13, Muted),
                 Row(Btn("Choose receipt", ReadReceipt), Btn("Import bank statement", ImportStatement)))));
     }
 }
