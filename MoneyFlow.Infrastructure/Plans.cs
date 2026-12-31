@@ -30,6 +30,7 @@ public sealed partial class Ledger
 {
     partial void InitializePlans(SqliteConnection db, SqliteTransaction tx)
     {
+        InitializeJournalTools(db,tx);
         // Runs in the ledger migration transaction, including on restores of
         // earlier databases. Keep the planning schema version independent.
         Run(db, tx, "CREATE TABLE IF NOT EXISTS PlanningSchema(Version INTEGER PRIMARY KEY) STRICT");

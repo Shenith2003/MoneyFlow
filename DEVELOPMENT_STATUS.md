@@ -1,5 +1,10 @@
 # Development status
 
+## 1.1.0 release candidate in development
+
+- Added journal recovery with linked offsets and audited reposting, verified receipt storage, profile category paths, atomic settings, parent budget matching and recurrence projections. The focused journal integration tests pass. UI and packaged release verification are in progress.
+- The previous preview results below are historical. They do not certify this candidate.
+
 ## 1.0.0 Windows preview
 
 The portable Windows x64 preview is available for evaluation with separate test records. It has not been independently audited or approved for production accounting.

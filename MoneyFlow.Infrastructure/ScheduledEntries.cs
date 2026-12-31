@@ -5,6 +5,22 @@ namespace MoneyFlow.Infrastructure;
 
 public sealed record SavedEntry(string Id,string Frequency,Posting Data,DateTime? Anchor=null,int Index=0)
 {
+    public IEnumerable<DateTime> Between(DateTime from,DateTime to)
+    {
+        if(Frequency is not ("Daily" or "Weekly" or "Monthly" or "Yearly") || to<from)yield break;
+        var first=Anchor??Data.Date;
+        int month=(from.Year-first.Year)*12+from.Month-first.Month;
+        int delta=(from.Date-first.Date).Days;
+        int i=Math.Max(Index,Frequency switch{"Daily"=>delta,"Weekly"=>delta/7,"Monthly"=>month,_=>month/12});
+        int limit=Frequency switch{"Daily"=>(to.Date-first.Date).Days,"Weekly"=>(to.Date-first.Date).Days/7,
+            "Monthly"=>(to.Year-first.Year)*12+to.Month-first.Month,_=>to.Year-first.Year};
+        for(;i<=limit;i++)
+        {
+            var date=Frequency switch{"Daily"=>first.AddDays(i),"Weekly"=>first.AddDays(i*7),
+                "Monthly"=>first.AddMonths(i),_=>first.AddYears(i)};
+            if(date>=from&&date<=to)yield return date;
+        }
+    }
     public SavedEntry Next()
     {
         var start=Anchor??Data.Date;

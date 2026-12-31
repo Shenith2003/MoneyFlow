@@ -37,7 +37,13 @@ public record Posting(Kind Kind, long AccountId, long Amount, DateTime Date, lon
     string Party = "", string Tags = "", string Method = "", string Attachment = "", long? OriginalId = null,
     decimal Rate = 0, long? Received = null, IReadOnlyList<Allocation>? Payments = null,
     IReadOnlyList<CategoryPart>? Categories = null, string? Key = null, string Plan = "", string Status = "Cleared",
-    IReadOnlyList<CountItem>? Denominations = null);
+    IReadOnlyList<CountItem>? Denominations = null)
+{
+    // Only a file explicitly selected in this session may be embedded.
+    // Never dereference a path from an existing record or restored backup.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Receipt? NewReceipt { get; init; }
+}
 public record Entry(long? AccountId, long Amount, string Currency, string Bucket, string Category, long ProfileId);
 public record Journal(long Id, Posting Data, IReadOnlyList<Entry> Entries, bool Reversed = false, bool Completed = false);
 public record CountItem(long Value, int Quantity, bool Coin);

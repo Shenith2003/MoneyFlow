@@ -59,6 +59,7 @@ public sealed partial class Ledger
             "Reverse linked payments and record the corrected payment in its plan.");
         session.Reverse(original, original.Data.Date, reason, null);
         var id = session.Post(replacement);
+        CopyReceipts(db,tx,journalId,id);
         Run(db, tx, "INSERT INTO Corrections(OriginalId,ReplacementId) VALUES(@p0,@p1)", journalId, id);
         session.Validate();
         return id;
@@ -92,6 +93,9 @@ public sealed partial class Ledger
                 r => (Id: r.GetInt64(0), Data: r.GetString(1)), p.Key).SingleOrDefault();
             if (row.Id == 0) return null;
             Require(row.Data == JournalData(p), "The submission key belongs to a different transaction.");
+            if(p.NewReceipt is { } receipt)
+                Require(Scalar(db,tx,"SELECT 1 FROM JournalReceipts r JOIN ReceiptFiles f ON r.FileId=f.Id WHERE r.JournalId=@p0 AND f.Digest=@p1",
+                    row.Id,System.Security.Cryptography.SHA256.HashData(receipt.Content))==1,"The submitted receipt has changed.");
             return row.Id;
         }
 
@@ -105,6 +109,7 @@ public sealed partial class Ledger
                 Require(BalanceAt(db, tx, p.OtherId!.Value, p.Date) <= -p.Amount,
                     "The settlement exceeds the card balance due.");
             var id = Append(p, lines);
+            if(p.NewReceipt!=null)SaveReceipt(db,tx,id,p.NewReceipt);
             if (p.Kind == Kind.Exchange)
             {
                 var (_, rounding, gain) = Exchange(p.Amount, p.Rate, p.Received);

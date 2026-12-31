@@ -166,7 +166,8 @@ public sealed class Planner(Ledger db)
         var spent = history.Where(j => j.Data.Date >= first && j.Data.Date.Date <= through.Date)
             .GroupBy(j => Index(j.Data.Date)).ToDictionary(g => g.Key, g => g.SelectMany(j => j.Entries)
                 .Where(e => e.ProfileId == p.ProfileId && e.Currency == p.Currency && e.Bucket == "Expense"
-                    && (p.Category.Length == 0 || e.Category.Equals(p.Category, StringComparison.OrdinalIgnoreCase)))
+                    && (p.Category.Length == 0 || e.Category.Equals(p.Category, StringComparison.OrdinalIgnoreCase)
+                        || e.Category.StartsWith(p.Category+" / ", StringComparison.OrdinalIgnoreCase)))
                 .Sum(e => e.Amount));
         long carry = 0;
         if (p.Carry)
