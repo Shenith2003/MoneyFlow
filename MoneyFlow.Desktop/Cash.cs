@@ -112,12 +112,12 @@ public partial class MainWindow
             Db.Reconcile(new(a.Id,a.Balance,n,DateTime.Now,reason.Text,adjust,open,close.IsChecked==true,splits,items,key));
         },"Review",600))Refresh();
     }
-    static DateTime When(DatePicker date, TextBox time)
+    static DateTime When(DatePicker date, TextBox time,bool allowFuture=false)
     {
         if(date.SelectedDate is not DateTime d || !TimeOnly.TryParseExact(time.Text.Trim(),["HH:mm","H:mm","HH:mm:ss"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var t))
             throw new ArgumentException("Enter a valid date and a 24-hour time such as 08:45.");
         var result=d.Date+t.ToTimeSpan();
-        if(result>DateTime.Now)throw new ArgumentException("Use a plan for future activity.");
+        if(result>DateTime.Now&&!allowFuture)throw new ArgumentException("Choose a draft or recurring schedule for future activity.");
         return result;
     }
     UIElement Attachment(TextBox path) => Apart(Field(Tr("Attachment path • optional","ඇමුණුම"),path),Btn("Browse",()=>{

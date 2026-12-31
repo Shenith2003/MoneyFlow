@@ -33,6 +33,13 @@ public partial class MainWindow
             foreach (var count in Db.Counts(a.Id).Where(c=>c.Date>=first && c.Date<=last))
                 lines.Add(new(count.Date,$"{Tr("Reconciled","සැසඳීම")}   ·   {a.Name}",Money(count.Actual),false));
         var payments = Plans.Payments();
+        foreach(var saved in Db.Library().Where(x=>x.Frequency is "Daily" or "Weekly" or "Monthly" or "Yearly"))
+        {
+            var account=accounts.FirstOrDefault(a=>a.Id==saved.Data.AccountId);
+            if(account==null||saved.Data.Date<first||saved.Data.Date>last)continue;
+            lines.Add(new(saved.Data.Date,PlanActivity(saved.Data.Kind)+"   ·   "+account.Name,
+                Money(saved.Data.Amount),true,saved.Data.Date.Date<DateTime.Today));
+        }
         foreach (var p in CurrentPlans())
         {
             string name = $"{p.Type}   ·   {p.Name}";

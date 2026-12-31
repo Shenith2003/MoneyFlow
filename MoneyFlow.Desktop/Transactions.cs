@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Text.Json;
+using MoneyFlow.Infrastructure;
 using MoneyFlow.Domain;
 using MoneyFlow.Application;
 using static MoneyFlow.Application.Finance;
@@ -19,9 +19,8 @@ public partial class MainWindow
     }
     void NewEntry(Kind kind, Account? account=null) => EditTransaction(new(kind,account?.Id??0,0,DateTime.Now));
     void EditTransaction(Posting draft)=>EntryForm(draft);
-    record SavedEntry(string Id,string Frequency,Posting Data);
-    List<SavedEntry> Library()=>JsonSerializer.Deserialize<List<SavedEntry>>(Db.Get("library","[]"))??[];
-    void SaveLibrary(IEnumerable<SavedEntry> data)=> Db.Set("library",JsonSerializer.Serialize(data));
+    List<SavedEntry> Library()=>Db.Library();
+    void SaveLibrary(IEnumerable<SavedEntry> data)=>Db.SaveLibrary(data);
     void EntryForm(Posting draft,long? correction=null,SavedEntry? saved=null)
     {
         if(draft.Kind.IsTransfer()){Transfer(draft:draft);return;}
@@ -98,7 +97,7 @@ public partial class MainWindow
         var key=Guid.NewGuid().ToString();
         if(Dialog(correction==null?Tr("Record transaction","ගනුදෙනුව සටහන් කරන්න"):"Correct transaction #"+correction,form,()=>{
             var k=kinds[kind.SelectedIndex];var a=Selected<Account>(account);
-            var p=new Posting(k,a.Id,Amount(amount,false,k is Kind.Adjustment or Kind.Valuation),When(day,time),paired?Selected<Account>(other).Id:null,
+            var p=new Posting(k,a.Id,Amount(amount,false,k is Kind.Adjustment or Kind.Valuation),When(day,time,status.SelectedIndex>1),paired?Selected<Account>(other).Id:null,
                 Category:category.Text.Trim(),Description:desc.Text,Reference:reference.Text,Notes:notes.Text,Party:payee.Text,Tags:tags.Text,
                 Method:method.Text,Attachment:path.Text,OriginalId:k==Kind.Refund&&long.TryParse(original.Text,out long originalId)?originalId:null,
                 Payments:k==Kind.Split?sources.Where(s=>s.Value.Text!="").Select(s=>new Allocation(Selected<Account>(s.Source).Id,Amount(s.Value))).ToArray():null,
@@ -107,24 +106,17 @@ public partial class MainWindow
             var library=Library();
             if(status.SelectedIndex>1)
             {
-                library.Add(new(key,status.Text,p with{Key=null})); SaveLibrary(library);return;
+                if(saved!=null&&saved.Frequency!="Template")library.RemoveAll(x=>x.Id==saved.Id);
+                library.Add(new(key,status.Text,p with{Key=null,Date=DateTime.SpecifyKind(p.Date,DateTimeKind.Unspecified)})); SaveLibrary(library);return;
             }
             if(correction==null)VerifyDuplicate(p);
             var details=$"{Friendly(k)}   ·   {Stamp(p.Date)}\n{a.Name}   {Money(p.Amount,a.Currency)}\n{p.Category}   {p.Description}";
             if(paired)details+="\nRelated account   "+other.SelectedItem;
             if(k==Kind.Split)details+="\n"+string.Join("\n",p.Categories!.Select(x=>x.Category+"   "+Money(x.Amount,a.Currency)).Concat(p.Payments!.Select(x=>accounts.Single(t=>t.Id==x.AccountId).Name+"   "+Money(x.Amount,a.Currency))));
             RequireConsent(details+"\n\n"+(correction==null?"Post to the ledger?":"Reverse the old entry and post this replacement?"));
-            if(correction!=null)Db.Correct(correction.Value,p,"Correction of #"+correction);else Db.Post(p);
-            if(saved!=null&&saved.Frequency!="Template")
-            {
-                library.RemoveAll(x=>x.Id==saved.Id);
-                if(saved.Frequency!="Draft")
-                {
-                    var dt=saved.Data.Date;
-                    library.Add(saved with{Data=saved.Data with{Date=saved.Frequency switch{"Daily"=>dt.AddDays(1),"Weekly"=>dt.AddDays(7),"Monthly"=>dt.AddMonths(1),_=>dt.AddYears(1)}}});
-                }
-                SaveLibrary(library);
-            }
+            if(correction!=null)Db.Correct(correction.Value,p,"Correction of #"+correction);
+            else if(saved!=null&&saved.Frequency!="Template")Db.PostScheduled(saved,p);
+            else Db.Post(p);
         },"Review / save",600)) Refresh();
     }
     string searchText="",typeFilter="All types",sortOrder="Newest";
