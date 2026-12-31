@@ -27,11 +27,11 @@ public partial class MainWindow
                 var sum=Rules.Count(items);
                 foreach(var f in fields) f.Subtotal.Text=Money(f.Value*int.Parse(f.Quantity.Text),"LKR");
                 var notes=items.Where(x=>!x.Coin).ToList();var coins=items.Where(x=>x.Coin).ToList();
-                breakdown.Text=$"{notes.Sum(x=>(long)x.Quantity)} notes  ·  {Money(Rules.Count(notes),"LKR")}      {coins.Sum(x=>(long)x.Quantity)} coins  ·  {Money(Rules.Count(coins),"LKR")}";
+                breakdown.Text=$"{notes.Sum(x=>(long)x.Quantity)} {Tr("notes","නෝට්ටු")}  ·  {Money(Rules.Count(notes),"LKR")}      {coins.Sum(x=>(long)x.Quantity)} {Tr("coins","කාසි")}  ·  {Money(Rules.Count(coins),"LKR")}";
                 total.Text=Tr("Total counted   ","ගණන් කළ එකතුව   ")+Money(sum,"LKR");
             }
             catch(Exception ex) when (ex is ArgumentException or OverflowException or InvalidOperationException)
-            { total.Text="Check quantities";breakdown.Text="";foreach(var row in fields)row.Subtotal.Text="—"; }
+            { total.Text=Tr("Check quantities","සංඛ්‍යා පරීක්ෂා කරන්න");breakdown.Text="";foreach(var row in fields)row.Subtotal.Text="—"; }
         }
         foreach(var coin in new[]{false,true})
         {
@@ -42,7 +42,7 @@ public partial class MainWindow
                 var subtotal=Txt("",13,Ink,FontWeights.SemiBold);
                 void Change(int by){input.Text=Math.Max(0,(int.TryParse(input.Text,out var n)?n:0)+by).ToString();}
                 fields.Add((value,coin,input,subtotal)); input.TextChanged+=(_,_)=>Update();
-                Append(panel,[Columns([1,0,1.3],Txt("Rs. "+Units(value)),Row(Btn("−",()=>Change(-1)),input,Btn("+",()=>Change(1))),subtotal)],5,0);
+                Append(panel,[Columns([1,0,1.3],Txt(Tr("Rs. ","රු. ")+Units(value)),Row(Btn("−",()=>Change(-1)),input,Btn("+",()=>Change(1))),subtotal)],5,0);
             }
         }
         Update();
@@ -58,10 +58,10 @@ public partial class MainWindow
         {
             var history=Db.Counts(a.Id);
             var latest=history.FirstOrDefault();
-            var last=latest==null?"No counts yet":$"Last count   {Stamp(latest.Date)}   ·   {Money(latest.Actual)}   ·   Difference   {Money(latest.Actual-latest.Expected)}";
+            var last=latest==null?Tr("No counts yet","තවම ගණන් කර නැත"):$"{Local("Last count")}   {Stamp(latest.Date)}   ·   {Money(latest.Actual)}   ·   {Local("Difference")}   {Money(latest.Actual-latest.Expected)}";
             Add(Card(Stack(Apart(Heading(a.Name),Txt(Money(a.Balance),18,Ink,FontWeights.SemiBold)),Txt(last,13,Muted),
                 Row(Btn(a.Sealed?"Open & count":"Compare balance",()=>CountAccount(a,a.Sealed),true),Btn("Count history",()=>Dialog(a.Name,
-                    ReportTable(a.Name,["When","Expected","Actual","Difference","Adjustment","Notes"],history.Select(c=>new[]{Stamp(c.Date),Money(c.Expected),Money(c.Actual),Money(c.Actual-c.Expected),c.AdjustmentId?.ToString()??"—",c.Notes})),width:870)),
+                    ReportTable(a.Name,["When","Expected","Actual","Difference","Adjustment","Notes"],history.Select(c=>new[]{Stamp(c.Date),Money(c.Expected),Money(c.Actual),Money(c.Actual-c.Expected),c.AdjustmentId?.ToString()??"—",Private?"":c.Notes})),width:870)),
                 Btn("Account history",()=>AccountHistory(a)),Btn("Missing entry",()=>NewEntry(Kind.Expense,a))))));
         }
     }
@@ -69,14 +69,14 @@ public partial class MainWindow
     {
         var actual=Box();var reason=Box();var approve=Check(Tr("Approve a ledger adjustment for the difference","වෙනස සඳහා ගැලපීම අනුමත කරන්න"),false);
         var close=Check("Close the emptied container and keep its history",false);
-        var diff=Heading("Enter the actual balance");
-        var lines=Stack(Apart(Txt($"{Friendly(a.Kind)}   ·   Since {DateLabel(a.Created)}",13,Muted),Btn("History",()=>AccountHistory(a))),
+        var diff=Heading(Local("Enter the actual balance"));
+        var lines=Stack(Apart(Txt($"{PlanAccountKind(a.Kind)}   ·   {Tr("Since","ආරම්භය")} {DateLabel(a.Created)}",13,Muted),Btn("History",()=>AccountHistory(a))),
             Metric(Tr("Recorded balance","සටහන් කළ ශේෂය"),a.Balance,a.Currency));
         List<CountItem>? items=null;
         actual.TextChanged+=(_,_)=>{
             items=null;
             try{var change=Amount(actual,true,a.Liability)-a.Balance; diff.Text=Tr("Difference   ","වෙනස   ")+Money(change,a.Currency);diff.Foreground=change==0?Good:Bad;}
-            catch(Exception ex) when(ex is ArgumentException or OverflowException){diff.Text="Check the amount";}
+            catch(Exception ex) when(ex is ArgumentException or OverflowException){diff.Text=Tr("Check the amount","මුදල පරීක්ෂා කරන්න");}
         };
         UIElement entry=Field(a.Liability?"Actual signed balance • negative for debt":Tr("Actual balance","සැබෑ ශේෂය"),actual);
         if(Rules.IsCash(a)&&a.Currency=="LKR")entry=Apart(entry,Btn("Count notes & coins",()=>Counter((n,c)=>{actual.Text=Units(n);items=c;})));
@@ -84,7 +84,7 @@ public partial class MainWindow
         var destinations=new List<(Account A,TextBox Box)>();
         if(open)
         {
-            Append(lines,[RuleLine(),Heading("Distribute counted cash"),Txt("Leave amounts blank to keep the rest in this container.",13,Muted)],12,0);
+            Append(lines,[RuleLine(),Heading(Local("Distribute counted cash")),Txt(Local("Leave amounts blank to keep the rest in this container."),13,Muted)],12,0);
             foreach(var dest in Accounts(true).Where(d=>d.Id!=a.Id&&d.Currency==a.Currency&&d.Liquid))
             {
                 var amt=Box();destinations.Add((dest,amt));
@@ -92,9 +92,9 @@ public partial class MainWindow
             }
             Append(lines,[close],12,0);
         }
-        else Append(lines,[Txt("An unapproved difference is saved as a count only. To record a missing transaction, cancel and use Missing entry.",13,Muted)],8,0);
+        else Append(lines,[Txt(Local("An unapproved difference is saved as a count only. To record a missing transaction, cancel and use Missing entry."),13,Muted)],8,0);
         var key=Guid.NewGuid().ToString();
-        if(Dialog((open?"Open & reconcile   ·   ":"Reconcile   ·   ")+a.Name,lines,()=>{
+        if(Dialog((open?Tr("Open & reconcile","විවෘත කර ශේෂ සසඳන්න"):Local("Reconcile"))+"   ·   "+a.Name,lines,()=>{
             var n=Amount(actual,true,a.Liability);var delta=n-a.Balance;
             bool adjust=delta!=0&&approve.IsChecked==true;
             if(open&&delta!=0&&!adjust)throw new ArgumentException("Record a missing transaction first, or approve the difference and give a reason.");
@@ -102,13 +102,13 @@ public partial class MainWindow
             var splits=destinations.Where(d=>!string.IsNullOrWhiteSpace(d.Box.Text)).Select(d=>new Allocation(d.A.Id,Amount(d.Box))).ToList();
             long remaining=(adjust?n:a.Balance)-splits.Sum(d=>d.Amount);
             if(open&&(remaining<0||close.IsChecked==true&&remaining!=0))throw new ArgumentException("Check the allocation. Closing requires a zero remainder.");
-            var preview=$"{a.Name}\nRecorded   {Money(a.Balance,a.Currency)}\nCounted   {Money(n,a.Currency)}\nDifference   {Money(delta,a.Currency)}\n"+(adjust?"Adjust with reason • "+reason.Text:"No balance adjustment");
+            var preview=$"{a.Name}\n{Local("Recorded")}   {Money(a.Balance,a.Currency)}\n{Tr("Counted","ගණන් කළ")}   {Money(n,a.Currency)}\n{Local("Difference")}   {Money(delta,a.Currency)}\n"+(adjust?Tr("Adjust with reason • ","ශේෂය ගළපන හේතුව • ")+reason.Text:Tr("No balance adjustment","ශේෂය වෙනස් නොවේ"));
             foreach(var d in splits)
             {
                 var dest=destinations.Single(x=>x.A.Id==d.AccountId).A;
                 preview+=$"\n{dest.Name}   +{Money(d.Amount,a.Currency)}   →   {Money(dest.Balance+d.Amount,a.Currency)}";
             }
-            RequireConsent(preview+$"\n\nFinal balance   {Money(remaining,a.Currency)}\n"+(open?(close.IsChecked==true?"Close":"Open")+" container\n":"")+"Confirm these changes?");
+            RequireConsent(preview+$"\n\n{Tr("Final balance","අවසන් ශේෂය")}   {Money(remaining,a.Currency)}\n"+(open?(close.IsChecked==true?Tr("Close container","කැටය වසන්න"):Tr("Open container","කැටය විවෘත කරන්න"))+"\n":"")+Tr("Confirm these changes?","මෙම වෙනස්කම් තහවුරු කරනවාද?"));
             Db.Reconcile(new(a.Id,a.Balance,n,DateTime.Now,reason.Text,adjust,open,close.IsChecked==true,splits,items,key));
         },"Review",600))Refresh();
     }
@@ -120,10 +120,6 @@ public partial class MainWindow
         if(result>DateTime.Now&&!allowFuture)throw new ArgumentException("Choose a draft or recurring schedule for future activity.");
         return result;
     }
-    UIElement Attachment(TextBox path) => Apart(Field(Tr("Attachment path • optional","ඇමුණුම"),path),Btn("Browse",()=>{
-        var pick=new Microsoft.Win32.OpenFileDialog{Filter="Receipt or document|*.png;*.jpg;*.jpeg;*.pdf;*.xlsx;*.csv;*.webp"};
-        if(pick.ShowDialog(Host)==true)path.Text=pick.FileName;
-    }));
     void Transfer(Account? source=null,Account? destination=null,Posting? draft=null)
     {
         var list=Accounts(true).Where(a=>!a.Liability&&a.Kind!=AccountKind.Receivable).OrderByDescending(a=>a.ProfileId==ProfileId).ThenByDescending(a=>a.Currency==Currency).ToList();
@@ -136,7 +132,7 @@ public partial class MainWindow
         var rate=Box(draft?.Rate>0?draft.Rate.ToString(CultureInfo.InvariantCulture):"");
         var received=Box(draft?.Received is long actual?Units(actual):"");
         var pending=Check("Pending • hold in transit until completion",draft?.Kind==Kind.Pending);
-        var notes=Box(draft?.Notes??""); var reference=Box(draft?.Reference??"");var path=Box(draft?.Attachment??"");
+        var notes=Box(draft?.Notes??""); var reference=Box(draft?.Reference??"");var path=Box(draft?.Attachment??"");path.Tag=draft?.NewReceipt;
         var exchange=Pair(Field("Destination units per source unit",rate),Field("Actual received • optional",received));
         var presets=Row();
         foreach(var v in Values(Db.Get("presets",PresetsDefault)).Reverse())
@@ -174,12 +170,12 @@ public partial class MainWindow
             Kind type=fx?Kind.Exchange:wait?Kind.Pending:t.Physical?Kind.SavingsDeposit:s.Physical?Kind.SavingsWithdrawal:
                 Rules.IsBank(s)&&Rules.IsCash(t)?Kind.AtmWithdrawal:Rules.IsCash(s)&&Rules.IsBank(t)?Kind.BankDeposit:Kind.Transfer;
             var breakdown=items==null?"":"\n"+string.Join(", ",items.Select(i=>$"{i.Quantity} × {Units(i.Value)} {(i.Coin?"coins":"notes")}"));
-            var p=new Posting(type,s.Id,quantity,When(day,time),t.Id,charge,Description:draft?.Description??"",Reference:reference.Text,Notes:notes.Text+breakdown,Attachment:path.Text,Rate:quote,Received:got,Key:key,Status:wait?"Pending":"Cleared",Denominations:items);
-            var preview=$"{Friendly(type)}  ·  {Stamp(p.Date)}\n\n{s.Name}   {Money(s.Balance,s.Currency)}  →  {Money(s.Balance-quantity-charge,s.Currency)}\n{t.Name}   {Money(t.Balance,t.Currency)}  →  {Money(t.Balance+(wait?0:proceeds),t.Currency)}\n\nTransfer   {Money(quantity,s.Currency)}\nFee   {Money(charge,s.Currency)}";
-            if(wait)preview+="\nIn transit until completed";
-            if(fx)preview+=$"\nRate   {quote}\nExchange difference   {Money(Rules.Exchange(quantity,quote,got).GainLoss,t.Currency)}";
-            if(t.Physical&&Rules.IsBank(s))preview+="\nConfirm physical cash has been moved.";
-            VerifyDuplicate(p);RequireConsent(preview+"\n\nConfirm transfer?");Db.Post(p);
+            var p=new Posting(type,s.Id,quantity,When(day,time),t.Id,charge,Description:draft?.Description??"",Reference:reference.Text,Notes:notes.Text+breakdown,Attachment:path.Text,Rate:quote,Received:got,Key:key,Status:wait?"Pending":"Cleared",Denominations:items){NewReceipt=path.Tag as Receipt};
+            var preview=$"{PlanActivity(type)}  ·  {Stamp(p.Date)}\n\n{s.Name}   {Money(s.Balance,s.Currency)}  →  {Money(s.Balance-quantity-charge,s.Currency)}\n{t.Name}   {Money(t.Balance,t.Currency)}  →  {Money(t.Balance+(wait?0:proceeds),t.Currency)}\n\n{Tr("Transfer","මාරුව")}   {Money(quantity,s.Currency)}\n{Tr("Fee","ගාස්තුව")}   {Money(charge,s.Currency)}";
+            if(wait)preview+=Tr("\nIn transit until completed","\nසම්පූර්ණ වන තෙක් මාර්ගස්ථව පවතී");
+            if(fx)preview+=$"\n{Tr("Rate","විනිමය අනුපාතය")}   {quote}\n{Tr("Exchange difference","විනිමය වෙනස")}   {Money(Rules.Exchange(quantity,quote,got).GainLoss,t.Currency)}";
+            if(t.Physical&&Rules.IsBank(s))preview+=Tr("\nConfirm physical cash has been moved.","\nසැබැවින්ම මුදල් මාරු කළ බව තහවුරු කරන්න.");
+            VerifyDuplicate(p);RequireConsent(preview+Tr("\n\nConfirm transfer?","\n\nමුදල් මාරුව තහවුරු කරනවාද?"));Db.Post(p);
         },"Preview transfer",620))Refresh();
     }
 }

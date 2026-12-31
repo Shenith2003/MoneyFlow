@@ -9,12 +9,14 @@ namespace MoneyFlow.Desktop;
 
 public partial class MainWindow
 {
-    string report="Income & expenses",categoryFilter="All categories";
+    string report="Income & expenses";
+    string? categoryFilter;
     static readonly string[] ReportNames=["Income & expenses","Profit & loss","Daily","Weekly","Monthly","Annual","Expense categories",
         "Cash flow","Account statement","Internal transfers","Balance sheet","Net worth history","Savings growth","Piggy banks",
         "Reconciliation","Bills","Budgets","Loans","Goals","Receivables & payables","Profile comparison","Audit history"];
     FrameworkElement ReportTable(string title,string[] headers,IEnumerable<string[]> values)
     {
+        headers=headers.Select(Local).ToArray();
         var rows=values.ToArray();
         var content=Stack();
         int page=0;
@@ -25,7 +27,7 @@ public partial class MainWindow
             content.Children.Clear();nav.Children.Clear();
             int pages=Math.Max(1,(rows.Length+39)/40);
             page=Math.Clamp(page,0,pages-1);
-            info.Text=$"{rows.Length:N0} rows"+(pages>1?$"   ·   {page+1} / {pages}":"");
+            info.Text=Tr($"{rows.Length:N0} rows",$"පේළි {rows.Length:N0}")+(pages>1?$"   ·   {page+1} / {pages}":"");
             if(page>0)Append(nav,[Btn("‹",()=>{page--;Show();})],0,5);
             if(page<pages-1)Append(nav,[Btn("›",()=>{page++;Show();})],0,5);
             void LineOf(string[] cells,bool head)
@@ -44,8 +46,8 @@ public partial class MainWindow
     }
     void Reports()
     {
-        var picker=SizeTo(Pick(ReportNames,report),214);
-        picker.SelectionChanged+=(_,_)=>{report=Selected<string>(picker);categoryFilter="All categories";Safe(Refresh);};
+        var picker=SizeTo(LocalPick(ReportNames,report),Sinhala?245:214);
+        picker.SelectionChanged+=(_,_)=>{report=Selected<string>(picker);categoryFilter=null;Safe(Refresh);};
         Add(Filters(picker));
         var s=vm.Summary();
         var accounts=Db.Accounts(To);
@@ -53,7 +55,7 @@ public partial class MainWindow
         var entries=s.Journals.SelectMany(j=>j.Entries.Where(e=>e.AccountId is long id&&vm.Scope.Contains(all[id])).Select(e=>(j,e))).ToList();
         var rows=new List<string[]>();
         string[] columns;
-        var heading=Tr(report,report switch{"Income & expenses"=>"ආදායම් සහ වියදම්","Profit & loss"=>"ලාභ හා අලාභ","Cash flow"=>"මුදල් ප්‍රවාහය","Monthly"=>"මාසික","Balance sheet"=>"ශේෂ පත්‍රය",_=>report});
+        var heading=Local(report);
         Add(Apart(Heading(heading),Txt(DateLabel(From)+" – "+DateLabel(To)+"   ·   "+Currency,13,Muted)));
         if(report is "Net worth history" or "Savings growth" or "Cash flow" or "Monthly")PeriodBars(s,report);
         switch(report)
@@ -62,14 +64,16 @@ public partial class MainWindow
                 var result=PlanReport(report); columns=result.First();rows.AddRange(result.Skip(1));break;
             case "Income & expenses" or "Profit & loss" or "Expense categories":
                 var costs=s.Flows.Where(e=>report!="Expense categories"||e.Bucket=="Expense").ToArray();
-                var category=Pick(new[]{"All categories"}.Concat(costs.Select(f=>f.Category).Distinct()),categoryFilter);
-                category.SelectionChanged+=(_,_)=>{categoryFilter=Selected<string>(category);Safe(Refresh);};
-                Add(Row(Txt("Category",13,Muted),category));
+                var labels=CategoryFilter.Labels(costs.Select(f=>f.Category)).ToList();
+                var category=Pick(labels.Prepend(Local("All categories")));
+                category.SelectedIndex=categoryFilter==null?0:1+labels.FindIndex(label=>label.Equals(categoryFilter,StringComparison.OrdinalIgnoreCase));
+                category.SelectionChanged+=(_,_)=>{categoryFilter=category.SelectedIndex<=0?null:Selected<string>(category);Safe(Refresh);};
+                Add(Row(Txt(Local("Category"),13,Muted),category));
                 columns=["Type","Category","Net amount"];
-                var selected=costs.Where(f=>category.SelectedIndex==0||f.Category==categoryFilter).ToArray();
+                var selected=costs.Where(f=>category.SelectedIndex==0||categoryFilter==null||CategoryFilter.Matches(f.Category,categoryFilter)).ToArray();
                 var income=-selected.Where(e=>e.Bucket=="Income").Sum(x=>x.Amount);var expense=selected.Where(e=>e.Bucket=="Expense").Sum(x=>x.Amount);
                 foreach(var g in selected.GroupBy(x=>(x.Bucket,x.Category)).OrderBy(x=>x.Key.Bucket))
-                    rows.Add([g.Key.Bucket,g.Key.Category,Money(g.Sum(e=>e.Bucket=="Income"?-e.Amount:e.Amount))]);
+                    rows.Add([Local(g.Key.Bucket),g.Key.Category,Money(g.Sum(e=>e.Bucket=="Income"?-e.Amount:e.Amount))]);
                 if(report=="Expense categories")
                 {
                     Add(Metric("Total expenses",expense));
@@ -92,7 +96,7 @@ public partial class MainWindow
                 Add(FlowChart(s));break;
             case "Balance sheet":
                 columns=["Position","Balance"];
-                rows.AddRange(Position(s).Select(x=>new[]{x.Item1,Money(x.Item2)}));Add(Distribution(s));break;
+                rows.AddRange(Position(s).Select(x=>new[]{Local(x.Item1),Money(x.Item2)}));Add(Distribution(s));break;
             case "Profile comparison":
                 columns=["Profile","Income","Expenses","Net","Net worth"];
                 var h=Db.History(From,To);
@@ -112,7 +116,7 @@ public partial class MainWindow
                     var id=e.AccountId!.Value;var balance=balances[id]; balances[id]-=e.Amount;
                     if(report=="Internal transfers"&&!j.Data.Kind.IsTransfer()&&!(j.Data.Kind==Kind.Reversal&&original.Contains(j.Data.OriginalId??0)))continue;
                     if(report=="Cash flow"&&!liquid.Contains(id))continue;
-                    rows.Add([Stamp(j.Data.Date),all[id].Name,$"#{j.Id} {Friendly(j.Data.Kind)}",Money(e.Amount),Money(balance)]);
+                    rows.Add([Stamp(j.Data.Date),all[id].Name,$"#{j.Id} {PlanActivity(j.Data.Kind)}",Money(e.Amount),Money(balance)]);
                 }
                 if(report=="Cash flow") Add(Metric("Change in liquid accounts including opening balances",entries.Where(x=>liquid.Contains(x.e.AccountId!.Value)).Sum(x=>x.e.Amount)));
                 break;
@@ -126,12 +130,12 @@ public partial class MainWindow
                     var delta=g.Sum(x=>x.e.Amount);
                     rows.Add([DateLabel(g.Key),Money(delta),Money(total)]);total-=delta;
                 }
-                rows.Add(["Brought forward","—",Money(total)]);
+                rows.Add([Local("Brought forward"),"—",Money(total)]);
                 break;
             case "Piggy banks":
                 columns=["Container","Status","Recorded","Target","Last count"];
                 foreach(var a in s.Accounts.Where(a=>a.Physical))
-                    rows.Add([a.Name,a.Closed?"Closed":a.Archived?"Archived":a.Sealed?"Sealed":"Open",Money(a.Balance),Money(a.Target),a.Verified==null?"—":Money(a.Verified.Value)]);
+                    rows.Add([a.Name,Local(a.Closed?"Closed":a.Archived?"Archived":a.Sealed?"Sealed":"Open"),Money(a.Balance),Money(a.Target),a.Verified==null?"—":Money(a.Verified.Value)]);
                 break;
             case "Reconciliation":
                 columns=["Account","Date","Expected","Actual","Difference","Adjustment"];
@@ -142,22 +146,22 @@ public partial class MainWindow
             case "Receivables & payables":
                 columns=["Account","Type","Signed balance"];
                 foreach(var a in s.Accounts.Where(a=>a.Liability||a.Kind==AccountKind.Receivable))
-                    rows.Add([a.Name,Friendly(a.Kind),Money(a.Balance)]);
+                    rows.Add([a.Name,PlanAccountKind(a.Kind),Money(a.Balance)]);
                 break;
             case "Audit history":
                 columns=["Local time","Action","Entity","ID"];
-                Add(Txt("Database-wide activity log for the selected period. All profiles and currencies are included.",13,Muted));
+                Add(Txt(Local("Database-wide activity log for the selected period. All profiles and currencies are included."),13,Muted));
                 using(var conn=Db.Open())
                 using(var cmd=conn.CreateCommand())
                 {
                     cmd.CommandText="SELECT CreatedUtc,Action,Entity,EntityId FROM AuditLogs WHERE CreatedUtc BETWEEN $from AND $to ORDER BY CreatedUtc DESC";
                     cmd.Parameters.AddWithValue("$from",From.ToUniversalTime().Ticks);cmd.Parameters.AddWithValue("$to",To.ToUniversalTime().Ticks);
                     using var reader=cmd.ExecuteReader();
-                    while(reader.Read())rows.Add([Stamp(new DateTime(reader.GetInt64(0),DateTimeKind.Utc).ToLocalTime()),reader.GetString(1),reader.GetString(2),reader.GetInt64(3).ToString()]);
+                    while(reader.Read())rows.Add([Stamp(new DateTime(reader.GetInt64(0),DateTimeKind.Utc).ToLocalTime()),Enum.TryParse<Kind>(reader.GetString(1),out var k)?PlanActivity(k):Local(reader.GetString(1)),Local(reader.GetString(2)),reader.GetInt64(3).ToString()]);
                 }
                 break;
             default: throw new InvalidOperationException("Choose a report.");
         }
-        Add(Card(ReportTable(report,columns,rows)));
+        Add(Card(ReportTable(heading,columns,rows)));
     }
 }

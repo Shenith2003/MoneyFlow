@@ -36,8 +36,8 @@ public partial class MainWindow
         var other=Pick(options,options.Find(a=>a.Id==draft.OtherId));
         var amount=Box(draft.Amount==0?"":Units(draft.Amount));
         var day=Day(draft.Date);var time=Box(draft.Date.ToString("HH:mm:ss"));
-        var category=Pick(Db.Get("categories."+ProfileId,Db.Get("categories",DefaultCategories)).Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries));
-        category.IsEditable=true;category.SelectedIndex=-1; category.Text=draft.Category;
+        var category=Pick(Array.Empty<string>());var child=Pick(Array.Empty<string>());
+        var label=BindCategory(account,category,child,draft.Category);
         var payee=Pick(Db.Contacts(ProfileId).Select(c=>c.Name).Distinct());
         payee.IsEditable=true;payee.SelectedIndex=-1;payee.Text=draft.Party;
         var desc=Box(draft.Description);var notes=Box(draft.Notes);
@@ -45,9 +45,9 @@ public partial class MainWindow
             if(string.IsNullOrWhiteSpace(category.Text)&&payee.Text.Trim().Length>0)
                 category.Text=Categorizer.Suggest(payee.Text,kinds[kind.SelectedIndex]==Kind.Income);
         };
-        var reference=Box(draft.Reference);var path=Box(draft.Attachment);var method=Box(draft.Method);
+        var reference=Box(draft.Reference);var path=Box(draft.Attachment);path.Tag=draft.NewReceipt;var method=Box(draft.Method);
         var tags=Pick(Db.Get("tags").Split(',',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries));tags.IsEditable=true;tags.SelectedIndex=-1;tags.Text=draft.Tags;
-        var status=Pick(new[]{"Cleared","Reconciled","Draft","Template","Daily","Weekly","Monthly","Yearly"},draft.Status);
+        var status=LocalPick(new[]{"Cleared","Reconciled","Draft","Template","Daily","Weekly","Monthly","Yearly"},draft.Status);
         if(correction!=null)status.IsEnabled=false;
         var more=Stack(Pair(Field("Method",method),Field("Tags",tags)),Pair(Field("Notes",notes),Field("Reference",reference)),Attachment(path));
         var extras=new Expander{Header=Tr("Notes, tags & receipt","සටහන් හා රිසිට්පත"),Content=more};
@@ -91,26 +91,27 @@ public partial class MainWindow
         }
         Update();kind.SelectionChanged+=(_,_)=>Update();
         var form=Stack(Pair(Field(Tr("Type","වර්ගය"),kind),Field(Tr("Account","ගිණුම"),account)),info,peer,refund,
-            Pair(Field(Tr("Amount","මුදල"),amount),Field(Tr("Category","කාණ්ඩය"),category)),splits,
+            Field(Tr("Amount","මුදල"),amount),Pair(Field(Tr("Category","කාණ්ඩය"),category),Field(Tr("Subcategory","උපකාණ්ඩය"),child)),splits,
             Pair(Field(Tr("Date","දිනය"),day),Field("Time • 24h",time)),Field(Tr("Description","විස්තරය"),desc),
             Pair(Field("Payer or payee",payee),Field("Status / save as",status)),extras);
         var key=Guid.NewGuid().ToString();
         if(Dialog(correction==null?Tr("Record transaction","ගනුදෙනුව සටහන් කරන්න"):"Correct transaction #"+correction,form,()=>{
             var k=kinds[kind.SelectedIndex];var a=Selected<Account>(account);
             var p=new Posting(k,a.Id,Amount(amount,false,k is Kind.Adjustment or Kind.Valuation),When(day,time,status.SelectedIndex>1),paired?Selected<Account>(other).Id:null,
-                Category:category.Text.Trim(),Description:desc.Text,Reference:reference.Text,Notes:notes.Text,Party:payee.Text,Tags:tags.Text,
+                Category:label(),Description:desc.Text,Reference:reference.Text,Notes:notes.Text,Party:payee.Text,Tags:tags.Text,
                 Method:method.Text,Attachment:path.Text,OriginalId:k==Kind.Refund&&long.TryParse(original.Text,out long originalId)?originalId:null,
                 Payments:k==Kind.Split?sources.Where(s=>s.Value.Text!="").Select(s=>new Allocation(Selected<Account>(s.Source).Id,Amount(s.Value))).ToArray():null,
                 Categories:k==Kind.Split?parts.Where(s=>s.Value.Text!="").Select(s=>new CategoryPart(Required(s.Name,"a category"),Amount(s.Value))).ToArray():null,
-                Key:key,Status:status.SelectedIndex==1?"Reconciled":"Cleared");
+                Key:key,Status:status.SelectedIndex==1?"Reconciled":"Cleared"){NewReceipt=path.Tag as Receipt};
             var library=Library();
             if(status.SelectedIndex>1)
             {
+                if(p.NewReceipt!=null)throw new ArgumentException(Tr("Clear the attachment before saving a draft or schedule. Attach it when posting.","කෙටුම්පතක් හෝ කාලසටහනක් සුරැකීමට පෙර ඇමුණුම ඉවත් කරන්න. ගනුදෙනුව සටහන් කරන විට එය එක් කරන්න."));
                 if(saved!=null&&saved.Frequency!="Template")library.RemoveAll(x=>x.Id==saved.Id);
-                library.Add(new(key,status.Text,p with{Key=null,Date=DateTime.SpecifyKind(p.Date,DateTimeKind.Unspecified)})); SaveLibrary(library);return;
+                library.Add(new(key,(string)status.SelectedItem,p with{Key=null,Date=DateTime.SpecifyKind(p.Date,DateTimeKind.Unspecified)})); SaveLibrary(library);return;
             }
             if(correction==null)VerifyDuplicate(p);
-            var details=$"{Friendly(k)}   ·   {Stamp(p.Date)}\n{a.Name}   {Money(p.Amount,a.Currency)}\n{p.Category}   {p.Description}";
+            var details=$"{PlanActivity(k)}   ·   {Stamp(p.Date)}\n{a.Name}   {Money(p.Amount,a.Currency)}\n{p.Category}   {p.Description}";
             if(paired)details+="\nRelated account   "+other.SelectedItem;
             if(k==Kind.Split)details+="\n"+string.Join("\n",p.Categories!.Select(x=>x.Category+"   "+Money(x.Amount,a.Currency)).Concat(p.Payments!.Select(x=>accounts.Single(t=>t.Id==x.AccountId).Name+"   "+Money(x.Amount,a.Currency))));
             RequireConsent(details+"\n\n"+(correction==null?"Post to the ledger?":"Reverse the old entry and post this replacement?"));
@@ -126,8 +127,8 @@ public partial class MainWindow
         var all=Db.Accounts().ToDictionary(a=>a.Id);
         var history=Db.History(From,To).Where(vm.Scope.Matches).Where(j=>!transfers||j.Data.Kind.IsTransfer()).ToList();
         var search=Box(searchText);search.ToolTip="Search payees, notes, categories, accounts, references and tags";
-        var types=Pick(new[]{"All types"}.Concat(history.Select(j=>Friendly(j.Data.Kind)).Distinct()).ToArray(),typeFilter);
-        var sort=Pick(new[]{"Newest","Oldest","Largest"},sortOrder);
+        var types=LocalPick(new[]{"All types"}.Concat(history.Select(j=>PlanActivity(j.Data.Kind)).Distinct()).ToArray(),typeFilter);
+        var sort=LocalPick(new[]{"Newest","Oldest","Largest"},sortOrder);
         Add(Filters(Btn("Import",ImportStatement),Btn(transfers?Tr("＋  Transfer","＋  මුදල් මාරු"):Tr("＋  Transaction","＋  ගනුදෙනුව"),()=>{if(transfers)Transfer();else NewEntry(Kind.Expense);},true)));
         if(!transfers)
         {
@@ -138,7 +139,7 @@ public partial class MainWindow
                 foreach(var s in saved)
                 {
                     var d=s.Data;
-                    Append(panel,[Apart(Txt($"{s.Frequency}  ·  {DateLabel(d.Date)}  ·  {Friendly(d.Kind)}   {Money(d.Amount)}  {d.Description}"),
+                    Append(panel,[Apart(Txt($"{s.Frequency}  ·  {DateLabel(d.Date)}  ·  {PlanActivity(d.Kind)}   {Money(d.Amount)}  {d.Description}"),
                         Row(Btn("Review",()=>EntryForm(d with{Date=s.Frequency=="Template"?DateTime.Now:d.Date},saved:s)),Btn("Remove",()=>{
                             if(Confirm("Remove this unposted item?")){SaveLibrary(Library().Where(x=>x.Id!=s.Id));Refresh();}
                         })))],8,0);
@@ -146,12 +147,13 @@ public partial class MainWindow
                 Add(new Expander{Header=$"Drafts, templates & scheduled entries   ({saved.Count})",Content=panel});
             }
         }
+        RecoveryList(all,transfers);
         var area=Stack();
         void Filter()
         {
             searchText=search.Text;typeFilter=types.SelectedItem?.ToString()??"All types";sortOrder=sort.SelectedItem?.ToString()??"Newest";
             area.Children.Clear();
-            var rows=history.Where(j=>typeFilter=="All types"||Friendly(j.Data.Kind)==typeFilter).Where(j=>{
+            var rows=history.Where(j=>typeFilter=="All types"||PlanActivity(j.Data.Kind)==typeFilter).Where(j=>{
                 var p=j.Data;
                 var hay=$"{j.Id} {p.Description} {p.Party} {p.Category} {p.Reference} {p.Tags} {p.Notes} {p.Method} {p.Status} {string.Join(' ',j.Entries.Select(e=>e.Category+" "+(e.AccountId is long id?all[id].Name:"")))}";
                 return hay.Contains(searchText,StringComparison.CurrentCultureIgnoreCase);
@@ -174,9 +176,9 @@ public partial class MainWindow
     FrameworkElement JournalRow(Journal j,Dictionary<long,Account> all)
     {
         var p=j.Data;var account=all[p.AccountId];
-        var primary=string.IsNullOrWhiteSpace(p.Description)?(string.IsNullOrWhiteSpace(p.Party)?Friendly(p.Kind):p.Party):p.Description;
+        var primary=string.IsNullOrWhiteSpace(p.Description)?(string.IsNullOrWhiteSpace(p.Party)?PlanActivity(p.Kind):p.Party):p.Description;
         var target=p.OtherId is long id&&all.ContainsKey(id)?" → "+all[id].Name:"";
-        var info=$"#{j.Id}  ·  {DateLabel(p.Date)}  ·  {account.Name}{target}  ·  "+(j.Reversed?"Reversed":j.Completed?"Completed":p.Kind==Kind.Pending?"Pending":p.Category==""?Friendly(p.Kind):p.Category);
+        var info=$"#{j.Id}  ·  {DateLabel(p.Date)}  ·  {account.Name}{target}  ·  "+(j.Reversed?Local("Reversed"):j.Completed?Local("Completed"):p.Kind==Kind.Pending?Local("Pending"):p.Category==""?PlanActivity(p.Kind):p.Category);
         var change=j.Entries.Where(e=>e.AccountId==account.Id).Sum(e=>e.Amount);
         var neutral=p.Kind.IsTransfer()||p.Kind is Kind.Opening or Kind.Reversal;
         var color=neutral?Muted:change>0?Good:Bad;
@@ -184,15 +186,16 @@ public partial class MainWindow
         var details=Stack(Txt(primary,14,Ink,FontWeights.SemiBold),Txt(info,12,Muted));((FrameworkElement)details.Children[0]).Margin=new Thickness(0,0,0,3);
         var b=Btn("",()=>JournalDetail(j,all));b.Padding=new Thickness(3,6,3,6);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.BorderBrush=Brushes.Transparent;
         b.Content=Columns([0,1,0],glyph,details,Txt((neutral||Private?"":change>0?"+ ":"− ")+Money(Math.Abs(p.Amount),account.Currency),14,neutral?Ink:color,FontWeights.SemiBold));
-        var menu=new ContextMenu();var detail=new MenuItem{Header="View journal & actions"};detail.Click+=(_,_)=>Safe(()=>JournalDetail(j,all));menu.Items.Add(detail);b.ContextMenu=menu;
+        var menu=new ContextMenu();var detail=new MenuItem{Header=Tr("View journal & actions","ගනුදෙනුව හා ක්‍රියා බලන්න")};detail.Click+=(_,_)=>Safe(()=>JournalDetail(j,all));menu.Items.Add(detail);b.ContextMenu=menu;
         return b;
     }
     void JournalDetail(Journal j,Dictionary<long,Account> all)
     {
-        var p=j.Data;var list=Stack(Heading(Friendly(p.Kind)+"   ·   "+Stamp(p.Date)),Txt(string.Join("   ·   ",new[]{p.Status,p.Description,p.Party,p.Notes,p.Reference,p.Method,p.Tags,p.Attachment}.Where(s=>s!="")),13,Muted));
+        var p=j.Data;var list=Stack(Heading(PlanActivity(p.Kind)+"   ·   "+Stamp(p.Date)),Txt(string.Join("   ·   ",new[]{p.Status,p.Description,p.Party,p.Notes,p.Reference,p.Method,p.Tags,p.Attachment}.Where(s=>s!="")),13,Muted));
         foreach(var line in j.Entries)
             Append(list,[Apart(Txt((line.AccountId is long id?all[id].Name:line.Bucket)+"   "+line.Category),Txt(Money(line.Amount,line.Currency),14,line.Amount>0?Good:Ink))],8,0);
         if(p.Kind==Kind.Exchange)Append(list,[Txt($"Exchange rate   {p.Rate}   ·   Rounding residual   {Rules.Exchange(p.Amount,p.Rate,p.Received).Rounding} minor units")],8,0);
+        ShowAttachments(list,j.Id);
         var actions=Row(); Action? next=null;
         void Act(string title,Action action)=>Append(actions,[Btn(title,()=>{next=action;Host.Close();})],0,7);
         if(!j.Reversed&&p.Kind is not (Kind.Completion or Kind.Reversal))
@@ -200,6 +203,7 @@ public partial class MainWindow
             if(p.Kind==Kind.Pending&&!j.Completed)Act("Complete",()=>{if(Confirm("Release the in-transit funds to their destination?")){Db.Complete(j.Id,DateTime.Now);Refresh();}});
             if(p.Kind is Kind.Expense or Kind.CardPurchase or Kind.Split)Act("Refund",()=>EditTransaction(new(Kind.Refund,p.AccountId,p.Amount,DateTime.Now,OriginalId:j.Id)));
             if(!p.Kind.IsTransfer()&&p.Kind!=Kind.Opening&&p.Plan=="")Act("Correct",()=>EntryForm(p,j.Id));
+            if(Ledger.CanRemove(p))Act(Tr("Remove","ඉවත් කරන්න"),()=>RemoveEntry(j.Id));
             Act("Reverse",()=>{
                 var reason=Box();var day=Day();
                 if(Dialog($"Reverse #{j.Id}",Stack(Field("Reason",reason),Field("Effective date",day)),()=>{
@@ -209,7 +213,7 @@ public partial class MainWindow
             });
         }
         if(p.Kind is not(Kind.Opening or Kind.Completion or Kind.Reversal or Kind.Refund))
-            Act("Duplicate",()=>EditTransaction(p with{Date=DateTime.Now,Key=null,Plan="",Reference=""}));
+            Act("Duplicate",()=>EditTransaction(p with{Date=DateTime.Now,Key=null,Plan="",Reference="",Attachment=""}));
         Append(list,[RuleLine(),actions],15,0);
         Dialog($"Journal #{j.Id}",list,width:650);
         next?.Invoke();

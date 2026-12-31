@@ -51,14 +51,16 @@ public partial class MainWindow
     }
     void ExerciseDialogs()
     {
-        var records=Db.History().Count;
+        var records=Db.History().Count;var before=dialogCount;
         Transfer(null,Accounts().First(x=>x.Physical));
         NewEntry(Kind.Expense);
         NewEntry(Kind.Split);
         EditAccount(null,true);
         Counter();
         CountAccount(Accounts().First(x=>x.Sealed),true);
-        if(dialogCount!=6||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
+        ManageCategories(Db.Profiles().First().Id);
+        JournalDetail(Db.History().First(j=>j.Data.Kind==Kind.Expense),Db.Accounts().ToDictionary(a=>a.Id));
+        if(dialogCount-before!=8||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
     }
     async void RunSmoke()
     {
@@ -78,13 +80,16 @@ public partial class MainWindow
             foreach(var p in Pages){Go(p.Key);await Capture(p.Key);}
             foreach(var name in ReportNames){ report=name;Go("Reports");UpdateLayout();}
             ExerciseDialogs();
-            Db.Verify();
+            Db.Verify();CheckReportPdf(root);
             Db.Set("theme","Dark");Db.Set("language","සිංහල");vm.Load();ApplyTheme();
             Width=1050;Height=740;Go("Dashboard");await Capture("Sinhala");
             if(!dark||!Sinhala)throw new Exception("Language or theme was not applied.");
+            foreach(var p in Pages){Go(p.Key);await Capture("si-"+p.Key);}
+            foreach(var name in ReportNames){report=name;Go("Reports");UpdateLayout();}
+            ExerciseDialogs();
             vm.Private=true;Go("Dashboard");await Capture("Privacy");
             if(Money(1000).Contains("10"))throw new Exception("Privacy masking failed.");
-            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages • {ReportNames.Length} reports • {dialogCount} dialog cancellation checks • Sinhala • privacy • dark and light");
+            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • privacy • dark and light");
             System.Windows.Application.Current.Shutdown(0);
         }
         catch(Exception ex){File.WriteAllText(Path.Combine(root,"result.txt"),ex.ToString());System.Windows.Application.Current.Shutdown(1);}

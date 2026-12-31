@@ -1,7 +1,6 @@
 using Microsoft.Win32;
 using MoneyFlow.Infrastructure;
 using System.IO;
-using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -17,7 +16,7 @@ public partial class MainWindow
         string name = $"MoneyFlow-{DateTime.Today:yyyyMMdd}";
         void Save(bool excel)
         {
-            var picker = new SaveFileDialog { Filter = excel ? "Excel workbook (*.xlsx)|*.xlsx" : "CSV file (*.csv)|*.csv",
+            var picker = new SaveFileDialog { Filter = excel ? Tr("Excel workbook","Excel වැඩපොත") + " (*.xlsx)|*.xlsx" : Tr("CSV file","CSV ගොනුව") + " (*.csv)|*.csv",
                 AddExtension = true, FileName = name, OverwritePrompt = true };
             if (picker.ShowDialog(Host) != true) return;
             string path = picker.FileName;
@@ -27,20 +26,10 @@ public partial class MainWindow
             UtilityWork("Saving report…", () => { Tabular.Export(path, columns, rows, excel); return true; });
             Info("Report saved.");
         }
-        void Print(bool pdf)
+        void Print()
         {
             var dialog = new PrintDialog();
-            if (pdf)
-            {
-                using var server = new LocalPrintServer();
-                var queue = server.GetPrintQueues([EnumeratedPrintQueueTypes.Local])
-                    .FirstOrDefault(q => q.Name.Equals("Microsoft Print to PDF", StringComparison.OrdinalIgnoreCase));
-                if (queue == null) throw new InvalidOperationException("Enable Microsoft Print to PDF in Windows Features or select an installed PDF printer using Print.");
-                dialog.PrintQueue = queue;
-                dialog.PrintTicket = queue.DefaultPrintTicket;
-            }
-            else if (dialog.ShowDialog() != true) return;
-            if (pdf && columns.Length > 5) dialog.PrintTicket.PageOrientation = PageOrientation.Landscape;
+            if(dialog.ShowDialog()!=true||Private||locked)return;
             var document = new FlowDocument
             {
                 FontFamily = FontFamily, FontSize = 10, PagePadding = new Thickness(40),
@@ -48,7 +37,7 @@ public partial class MainWindow
                 PageHeight = dialog.PrintableAreaHeight, Foreground = Brushes.Black, Background = Brushes.White
             };
             document.Blocks.Add(new Paragraph(new Run("MoneyFlow   /   " + title)) { FontSize = 17, FontWeight = FontWeights.Bold });
-            document.Blocks.Add(new Paragraph(new Run($"{DateLabel(From)} – {DateLabel(To)}    ·    {Currency}    ·    {rows.Count:N0} rows")));
+            document.Blocks.Add(new Paragraph(new Run($"{DateLabel(From)} – {DateLabel(To)}    ·    {Currency}    ·    {Tr($"{rows.Count:N0} rows",$"පේළි {rows.Count:N0}")}")));
             var table = new Table { CellSpacing = 0 };
             foreach (var _ in columns) table.Columns.Add(new TableColumn());
             var group = new TableRowGroup();
@@ -69,8 +58,9 @@ public partial class MainWindow
             dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, name);
         }
         Dialog(Tr("Export report", "වාර්තාව අපනයනය කරන්න"), Stack(Heading(title),
-            Txt($"{rows.Count:N0} rows. Exported reports are unencrypted. Save in a private folder.", 14, Muted),
-            Row(Btn("Excel", () => Save(true), true), Btn("CSV", () => Save(false)), Btn("PDF", () => Print(true)), Btn("Print", () => Print(false))),
-            Txt("PDF uses the Microsoft Print to PDF driver. Choose the destination in the Windows save prompt.", 13, Muted)));
+            Txt(Tr($"{rows.Count:N0} rows. Exported reports are unencrypted. Save in a private folder.",
+                $"පේළි {rows.Count:N0}ක්. අපනයනය කරන වාර්තා සංකේතනය කර නැත. පෞද්ගලික ෆෝල්ඩරයක සුරකින්න."), 14, Muted),
+            Row(Btn("Excel", () => Save(true), true), Btn("CSV", () => Save(false)), Btn("PDF", () => SaveReportPdf(title,columns,rows)), Btn("Print", Print)),
+            Txt(Tr("PDF saves a visual copy with up to 5,000 rows or 200 pages. Use Excel or CSV for larger tables.","PDF රූපමය පිටපතක උපරිම පේළි 5,000ක් හෝ පිටු 200ක් සුරැකේ. වැඩි දත්ත සඳහා Excel හෝ CSV භාවිතා කරන්න."), 13, Muted)));
     }
 }

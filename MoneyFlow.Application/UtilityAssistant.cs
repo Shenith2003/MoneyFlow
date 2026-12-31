@@ -56,7 +56,7 @@ public static class Categorizer
 }
 
 /// <summary>Only recognized intents yield a draft. Queries read signed ledger entries, including reversals.</summary>
-public sealed class LocalAssistant(ILedger ledger) : IAssistantProvider
+public sealed class LocalAssistant(ILedger ledger, bool sinhala = false) : IAssistantProvider
 {
     public AssistantResult Ask(string question, string currency, long? profileId, DateTime now)
     {
@@ -72,12 +72,12 @@ public sealed class LocalAssistant(ILedger ledger) : IAssistantProvider
         var end = month.AddMonths(1);
         if (Has("today", "අද")) { start = now.Date; end = start.AddDays(1); }
         if (Has("yesterday", "ඊයේ")) { start = now.Date.AddDays(-1); end = now.Date; }
-        if (Has("week", "සතිය"))
+        if (Has("week", "සතිය", "සති "))
         {
             int first = ledger.Get("week", "Monday") == "Monday" ? 1 : 0;
             start = now.Date.AddDays(-((int)now.DayOfWeek + 7 - first) % 7);
-            if (Has("last week")) start = start.AddDays(-7);
-            if (Has("next week")) start = start.AddDays(7);
+            if (Has("last week", "පසුගිය සතිය", "ගිය සතිය")) start = start.AddDays(-7);
+            if (Has("next week", "ලබන සතිය", "ඊළඟ සතිය")) start = start.AddDays(7);
             end = start.AddDays(7);
         }
         if (Has("last month", "පසුගිය මාස")) { start = month.AddMonths(-1); end = month; }
@@ -95,13 +95,13 @@ public sealed class LocalAssistant(ILedger ledger) : IAssistantProvider
             var lines = ledger.History(start, end.AddTicks(-1)).SelectMany(j => j.Entries)
                 .Where(e => e.Currency == currency && (scope is null || e.ProfileId == scope)).ToList();
             if (category == null)
-                category = lines.Select(e => e.Category).Where(c => c.Length > 1 && Has(c.ToLowerInvariant())).MaxBy(c => c.Length);
+                category = CategoryFilter.Labels(lines.Select(e => e.Category)).Where(c => c.Length > 1 && Has(c.ToLowerInvariant())).MaxBy(c => c.Length);
             long Sum(string bucket, bool all = false) => lines.Where(e => e.Bucket == bucket &&
-                (all || category is null || category.Equals(e.Category, StringComparison.OrdinalIgnoreCase))).Sum(e => e.Amount);
-            var range = $"{start:d} – {end.AddDays(-1):d}";
-            if (Has("profit", "ලාභ")) return new($"Net income · {range}", Amount: checked(-Sum("Income", true) - Sum("Expense", true)));
-            if (Has("income", "earn", "ආදාය")) return new($"{category ?? "All"} income · {range}", Amount: checked(-Sum("Income")));
-            if (Has("spend", "spent", "expense", "වියද")) return new($"{category ?? "All"} expenses · {range}", Amount: Sum("Expense"));
+                (all || category is null || CategoryFilter.Matches(e.Category, category))).Sum(e => e.Amount);
+            var range = sinhala ? $"{start:yyyy-MM-dd} – {end.AddDays(-1):yyyy-MM-dd}" : $"{start:d} – {end.AddDays(-1):d}";
+            if (Has("profit", "ලාභ")) return new(sinhala ? $"ශුද්ධ ආදායම · {range}" : $"Net income · {range}", Amount: checked(-Sum("Income", true) - Sum("Expense", true)));
+            if (Has("income", "earn", "ආදාය")) return new(sinhala ? $"{category ?? "සියලු"} ආදායම් · {range}" : $"{category ?? "All"} income · {range}", Amount: checked(-Sum("Income")));
+            if (Has("spend", "spent", "expense", "වියද")) return new(sinhala ? $"{category ?? "සියලු"} වියදම් · {range}" : $"{category ?? "All"} expenses · {range}", Amount: Sum("Expense"));
             return new("Ask about income, expenses, profit or bills due. Include a category or profile name to narrow the result.");
         }
         if (accounts.Count == 0) return new("Add a cash or bank account for this profile and currency first.");
@@ -126,7 +126,7 @@ public sealed class LocalAssistant(ILedger ledger) : IAssistantProvider
             var source = named.FirstOrDefault(a => a != target) ?? wallet;
             if (target == null || source == null || source == target)
                 return new("Name both accounts, with the source first. Check the selected profile and currency.");
-            return new($"Review transfer · {source.Name} → {target.Name}", new Posting(Kind.Transfer, source.Id, minor,
+            return new($"{(sinhala ? "මාරුව බලන්න" : "Review transfer")} · {source.Name} → {target.Name}", new Posting(Kind.Transfer, source.Id, minor,
                 date, target.Id, Description: question));
         }
         bool income = Has("received", "earned", "income", "salary", "ලැබුණ", "ලැබු");
@@ -135,7 +135,8 @@ public sealed class LocalAssistant(ILedger ledger) : IAssistantProvider
         var account = named.FirstOrDefault() ?? wallet ?? accounts[0];
         var kind = income ? Kind.Income : Kind.Expense;
         var categoryName = Categorizer.Suggest(input, income);
-        return new($"Review {kind} · {account.Name} · {categoryName}", new Posting(kind, account.Id, minor, date,
+        var review = sinhala ? income ? "ආදායම බලන්න" : "වියදම බලන්න" : $"Review {kind}";
+        return new($"{review} · {account.Name} · {categoryName}", new Posting(kind, account.Id, minor, date,
             Category: categoryName, Description: question));
     }
 }

@@ -10,10 +10,10 @@ public partial class MainWindow
 {
     FrameworkElement CompareBars(string title,IReadOnlyList<(string Label,long Value,Action Open)> points)
     {
-        var chart=Stack(Heading(title));
+        var chart=Stack(Heading(Local(title)));
         if (Private||points.Count==0)
         {
-            Append(chart,[Txt(Private?"••••••":"No activity in this range.",13,Muted)],10,0);
+            Append(chart,[Txt(Private?"••••••":Tr("No activity in this range.","මෙම කාල සීමාවේ ගනුදෙනු නොමැත."),13,Muted)],10,0);
             return Card(chart);
         }
         var max=points.Max(p=>Math.Abs((decimal)p.Value));
@@ -31,7 +31,7 @@ public partial class MainWindow
             button.Padding=new Thickness(5);button.BorderBrush=Brushes.Transparent;
             var value=Txt(Money(point.Value),13,point.Value<0?Bad:Ink,FontWeights.SemiBold);value.HorizontalAlignment=HorizontalAlignment.Right;
             button.Content=Columns([1.3,3,1.6],Txt(point.Label,13,Muted),shape,value);
-            button.ToolTip="Open "+point.Label;
+            button.ToolTip=Tr("Open ","විවෘත කරන්න • ")+point.Label;
             button.MouseEnter+=(_,_)=>button.Background=Ground;
             button.MouseLeave+=(_,_)=>button.Background=Surface;
             Append(chart,[button],3,0);
@@ -46,7 +46,7 @@ public partial class MainWindow
         var title=name switch{
             "Net worth history"=>"Closing net worth","Savings growth"=>"Closing savings",
             "Cash flow"=>"Monthly change in liquid accounts",_=>"Monthly income less expenses"};
-        Add(CompareBars(title,months.Select(p=>(p.Start.ToString("MMM yyyy"),MetricValue(p),(Action)(()=>{
+        Add(CompareBars(title,months.Select(p=>(p.Start.ToString("MMM yyyy",DisplayCulture),MetricValue(p),(Action)(()=>{
             vm.From=p.Start;vm.To=p.End;vm.SetPeriod("Custom range");vm.Page="Transactions";Refresh();
         }))).ToList()));
     }

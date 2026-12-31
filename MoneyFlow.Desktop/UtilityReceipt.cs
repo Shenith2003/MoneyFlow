@@ -17,7 +17,7 @@ public partial class MainWindow
         if (Private) { Info("Show balances before reviewing receipts."); return; }
         var accounts = Accounts().Where(a => a.Currency == Currency && a.Spendable && !a.Physical).ToList();
         if (accounts.Count == 0) { Info("Add an active cash or bank account for this currency."); return; }
-        var open = new OpenFileDialog { Filter = "JPEG and PNG receipts|*.jpg;*.jpeg;*.png" };
+        var open = new OpenFileDialog { Filter = Tr("JPEG and PNG receipts", "JPEG සහ PNG රිසිට්පත්") + "|*.jpg;*.jpeg;*.png" };
         if (open.ShowDialog(Host) != true) return;
         string path = open.FileName;
         if (new Uri(path).IsUnc || new DriveInfo(Path.GetPathRoot(path)!).DriveType == DriveType.Network)
@@ -52,7 +52,7 @@ public partial class MainWindow
         results.IsReadOnly = true;
         results.TextWrapping = TextWrapping.Wrap;
         results.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        var controls = Stack(Field("Paid from", selected), Field("Merchant", name), Field($"Total · {Currency}", amount), Field("Date", when));
+        var controls = Stack(Field("Paid from", selected), Field("Merchant", name), Field($"{Local("Total")} · {Currency}", amount), Field("Date", when));
         if (ReceiptReader.Available)
         {
             Append(controls, [Row(Btn("Read with local OCR", () =>
@@ -66,7 +66,7 @@ public partial class MainWindow
                     encoder.Save(png);
                     return ReceiptReader.ReadAsync(png.ToArray(), useSinhala).GetAwaiter().GetResult();
                 });
-                results.Text = text.Length == 0 ? "No text recognized." : text;
+                results.Text = text.Length == 0 ? Local("No text recognized.") : text;
                 var fields = ReceiptFields.Parse(text);
                 if (name.Text == "") name.Text = fields.Merchant;
                 if (amount.Text == "" && fields.Total.HasValue) amount.Text = Finance.Units(fields.Total.Value);
@@ -74,13 +74,15 @@ public partial class MainWindow
         }
         var preview = new Image { Source = image, Stretch = Stretch.Uniform, MaxHeight = 490 };
         Posting? draft = null;
-        if (Dialog("Review receipt", Stack(Pair(preview, controls),
-            Txt("Verify the merchant, amount, account and date. The image path will be linked to the draft.", 13, Muted)), () =>
+        if (Dialog(Local("Review receipt"), Stack(Pair(preview, controls),
+            Txt(Tr("Verify the merchant, amount, account and date. A copy of the image will be attached when you post the expense.",
+                "වෙළෙන්දා, මුදල, ගිණුම හා දිනය තහවුරු කරන්න. වියදම සටහන් කරන විට රූපයේ පිටපතක් අමුණනු ලැබේ."), 13, Muted)), () =>
         {
             var account = accounts[selected.SelectedIndex];
             draft = new Posting(Kind.Expense, account.Id, Amount(amount),
                 when.SelectedDate ?? throw new ArgumentException("Choose a date."),
-                Category: Categorizer.Suggest(name.Text, false), Party: name.Text.Trim(), Attachment: path);
+                Category: Categorizer.Suggest(name.Text, false), Party: name.Text.Trim(), Attachment: Path.GetFileName(path))
+                { NewReceipt = ReadChosenReceipt(path) };
         }, "Review expense", 800)) EditTransaction(draft!);
     }
 }

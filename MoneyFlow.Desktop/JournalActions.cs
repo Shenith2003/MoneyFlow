@@ -1,0 +1,101 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using MoneyFlow.Application;
+using MoneyFlow.Domain;
+using MoneyFlow.Infrastructure;
+
+namespace MoneyFlow.Desktop;
+
+public partial class MainWindow
+{
+    static void CheckLocalPath(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || new Uri(path).IsUnc ||
+            new DriveInfo(Path.GetPathRoot(path)!).DriveType==DriveType.Network)
+            throw new ArgumentException("Choose a file on a local drive.");
+    }
+    static Receipt ReadChosenReceipt(string path)
+    {
+        CheckLocalPath(path);
+        using var file=File.OpenRead(path);
+        if(file.Length is <=0 or >Receipt.MaximumBytes)throw new ArgumentException("Choose a file up to 16 MB.");
+        var receipt=new Receipt(Path.GetFileName(path),new byte[(int)file.Length]);
+        file.ReadExactly(receipt.Content);
+        receipt.Validate();
+        return receipt;
+    }
+    Receipt? ChooseReceipt()
+    {
+        var pick=new OpenFileDialog{Filter="Receipt or document|*.png;*.jpg;*.jpeg;*.pdf;*.xlsx;*.csv;*.webp"};
+        return pick.ShowDialog(Host)==true?ReadChosenReceipt(pick.FileName):null;
+    }
+    UIElement Attachment(TextBox path)
+    {
+        path.IsReadOnly=true;
+        return Apart(Field(Tr("Embed receipt • up to 16 MB","රිසිට්පත එක් කරන්න • උපරිම 16 MB"),path),Row(Btn("Browse",()=>{
+            if(ChooseReceipt() is {} r){path.Tag=r;path.Text=r.Name;}
+        }),Btn(Tr("Clear","හිස් කරන්න"),()=>{path.Clear();path.Tag=null;})));
+    }
+    void ShowAttachments(StackPanel list,long id)
+    {
+        var files=Stack();
+        void Render()
+        {
+            files.Children.Clear();
+            foreach(var item in Db.Receipts(id))
+                Append(files,[Apart(Txt(item.Name+"  ·  "+(item.Size+1023)/1024+" KB"),Btn(Tr("Save a copy","පිටපතක් සුරකින්න"),()=>{
+                    var file=Db.ReadReceipt(id,item.Id);
+                    string ext=Path.GetExtension(file.Name);
+                    var save=new SaveFileDialog{FileName=file.Name,DefaultExt=ext,Filter=$"Receipt|*{ext}"};
+                    if(save.ShowDialog(Host)!=true)return;
+                    CheckLocalPath(save.FileName);
+                    if(!Path.GetExtension(save.FileName).Equals(ext,StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException("Keep the original file extension.");
+                    if(!Confirm(Tr("Save an unencrypted copy outside MoneyFlow? Choose an unused file name.","සංකේතනය නොකළ පිටපතක් MoneyFlow වෙතින් පිටත සුරකින්නද? භාවිතයේ නැති ගොනු නමක් තෝරන්න.")))return;
+                    using var output=new FileStream(save.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                    output.Write(file.Content);
+                }))],6,0);
+        }
+        Render();
+        Append(list,[Apart(Heading(Tr("Receipts","රිසිට්පත්")),Btn(Tr("Attach file","ගොනුවක් එක් කරන්න"),()=>{
+            if(ChooseReceipt() is not {} file)return;
+            if(!Confirm(file.Name+"\n"+Tr("Keep this file with the journal and its backups?","මෙම ගොනුව ගනුදෙනුව හා උපස්ථ සමඟ සුරකින්නද?")))return;
+            Db.Attach(id,file);
+            Render();
+        })),files],8,0);
+    }
+    void RemoveEntry(long id)
+    {
+        var reason=Box();
+        if(Dialog(Tr("Remove entry #","ගනුදෙනුව ඉවත් කරන්න #")+id,Stack(
+            Txt(Tr("This cancels the entry on its original date. The original and offset remain in history. Restore it later in Transactions.",
+                "මුල් දිනයේදී ගනුදෙනුව අවලංගු වේ. සටහන් දෙකම ඉතිහාසයේ පවතී. ගනුදෙනු පිටුවෙන් නැවත පිහිටුවිය හැක.")),Field("Reason",reason)),
+            ()=>Db.RemoveJournal(id,Required(reason,"a reason")),Tr("Remove","ඉවත් කරන්න")))Refresh();
+    }
+    void RecoveryList(Dictionary<long,Account> all,bool transfers)
+    {
+        var items=Db.Removed().Where(r=>(!transfers||r.Original.Kind.IsTransfer())&&
+            (vm.Scope.Contains(all[r.Original.AccountId])||r.Original.OtherId is long id&&vm.Scope.Contains(all[id])
+            ||r.Original.Payments?.Any(x=>vm.Scope.Contains(all[x.AccountId]))==true)).ToList();
+        if(items.Count==0)return;
+        var rows=Stack();
+        var expander=new Expander{Header=Tr("Removed entries • all dates","ඉවත් කළ ගනුදෙනු • සියලු දින")+"  ("+items.Count+")",Content=rows};
+        expander.Expanded+=(_,_)=>{
+            if(rows.Children.Count!=0)return;
+            foreach(var item in items)
+            {
+                var p=item.Original;
+                var a=all[p.AccountId];
+                var line=$"#{item.Id} · {Stamp(p.Date)} · {PlanActivity(p.Kind)} · {a.Name} · {Money(p.Amount,a.Currency)}";
+                Append(rows,[Apart(Stack(Txt(line),Txt(item.Reason+" · "+Stamp(item.RemovedAt),12,Muted)),
+                    Btn(Tr("Restore","නැවත පිහිටුවන්න"),()=>{
+                        if(!Confirm(line+"\n"+Tr("Repost on the original date?","මුල් දිනයට නැවත සටහන් කරන්නද?")))return;
+                        Db.RestoreJournal(item.Id);Refresh();
+                    }))],8,0);
+            }
+        };
+        Add(expander);
+    }
+}

@@ -25,24 +25,25 @@ public partial class MainWindow
             if (affected.Length == 0) continue;
             var amount = affected.Sum(e=>e.Amount);
             if (amount == 0) amount = affected.Where(e=>e.Amount>0).Sum(e=>e.Amount);
-            string label = $"{Friendly(j.Data.Kind)}   ·   #{j.Id}";
+            string label = $"{PlanActivity(j.Data.Kind)}   ·   #{j.Id}";
             if (j.Data.Description.Length > 0 && !Private) label += $"   ·   {j.Data.Description}";
             lines.Add(new(j.Data.Date,label,Money(amount),false));
         }
         foreach (var a in accounts)
             foreach (var count in Db.Counts(a.Id).Where(c=>c.Date>=first && c.Date<=last))
-                lines.Add(new(count.Date,$"{Tr("Reconciled","සැසඳීම")}   ·   {a.Name}",Money(count.Actual),false));
+                lines.Add(new(count.Date,Local("Reconciled") + (Private ? "" : $"   ·   {a.Name}"),Money(count.Actual),false));
         var payments = Plans.Payments();
         foreach(var saved in Db.Library().Where(x=>x.Frequency is "Daily" or "Weekly" or "Monthly" or "Yearly"))
         {
             var account=accounts.FirstOrDefault(a=>a.Id==saved.Data.AccountId);
-            if(account==null||saved.Data.Date<first||saved.Data.Date>last)continue;
-            lines.Add(new(saved.Data.Date,PlanActivity(saved.Data.Kind)+"   ·   "+account.Name,
-                Money(saved.Data.Amount),true,saved.Data.Date.Date<DateTime.Today));
+            if(account==null)continue;
+            foreach(var date in saved.Between(first,last))
+                lines.Add(new(date,PlanActivity(saved.Data.Kind)+(Private ? "" : "   ·   "+account.Name),
+                    Money(saved.Data.Amount),true,date.Date<DateTime.Today));
         }
         foreach (var p in CurrentPlans())
         {
-            string name = $"{p.Type}   ·   {p.Name}";
+            string name = PlanTypeName(p.Type) + (Private ? "" : $"   ·   {p.Name}");
             if (p.Bill)
             {
                 foreach (var bill in Plans.Cycles(p,last,payments).Where(b=>b.Date>=first))
@@ -131,8 +132,8 @@ public partial class MainWindow
             }
             if (group.Count() > 30)
                 Append(list,[Btn(Tr("Full day","සම්පූර්ණ දිනය"),()=>Dialog(DateLabel(group.Key),
-                    ReportTable("Day",["Status","Event","Amount"],group.Select(x=>new[]
-                        {x.Scheduled ? "Scheduled" : "Recorded",x.Label,x.Amount}).ToList()),width:780))],10,0);
+                    ReportTable(Local("Day"),["Status","Event","Amount"],group.Select(x=>new[]
+                        {Local(x.Scheduled ? "Scheduled" : "Recorded"),x.Label,x.Amount}).ToList()),width:780))],10,0);
             Add(Card(list));
         }
     }
@@ -156,7 +157,7 @@ public partial class MainWindow
                     {
                         if (filter!=null && !payments.Any(x=>x.Due==item.Date && x.AccountId==filter && !x.Reversed)) continue;
                         result.Add([p.Name,names[p.ProfileId],DateLabel(item.Date),Money(p.Schedule.Amount),
-                            Money(item.Paid),p.Active ? Money(item.Remaining) : "—",item.Status(DateTime.Today)]);
+                            Money(item.Paid),p.Active ? Money(item.Remaining) : "—",PlanState(item.Status(DateTime.Today))]);
                     }
                 }
                 break;
@@ -166,7 +167,7 @@ public partial class MainWindow
                 {
                     var plan = plans.SingleOrDefault(p=>p.Type==PlanType.Loan && p.AccountIds.Contains(account.Id));
                     var due = plan==null ? null : Planner.Installments(plan,account,DateTime.MaxValue).FirstOrDefault();
-                    result.Add([account.Name,names[account.ProfileId],Friendly(account.Kind),plan==null ? "—" : Money(plan.Principal),
+                    result.Add([account.Name,names[account.ProfileId],PlanAccountKind(account.Kind),plan==null ? "—" : Money(plan.Principal),
                         Money(Math.Abs(account.Balance)),due==null ? "—" : DateLabel(due.Date)]);
                 }
                 break;

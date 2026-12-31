@@ -35,7 +35,7 @@ public partial class MainWindow
         {
             var b = Planner.Budget(p,DateTime.Today,history);
             Add(Card(Stack(Apart(Heading(p.Name),Pill(b.Remaining < 0 ? Tr("Overspent","සීමාව ඉක්මවා ඇත")
-                : b.Start > DateTime.Today ? Tr("Upcoming","ඉදිරියට") : Friendly(p.Schedule.Cycle),
+                : b.Start > DateTime.Today ? Tr("Upcoming","ඉදිරියට") : FrequencyName(p.Schedule.Cycle),
                 b.Remaining < 0 ? Bad : Good)),
                 Txt($"{PlanProfileName(p)}    ·    {(p.Category.Length == 0 ? Tr("All expenses","සියලු වියදම්") : p.Category)}    ·    " +
                     $"{DateLabel(b.Start)} – {DateLabel(b.End)}",14,Muted),
@@ -50,7 +50,7 @@ public partial class MainWindow
     {
         var owner = PlanProfiles(); var name = Box(); var category = Box();
         var amount = Box(); var start = Day();
-        var cycle = Pick(new[] { Cycle.Monthly,Cycle.Yearly });
+        var cycle = LocalPick(new[] { Cycle.Monthly,Cycle.Yearly });
         var carry = Check(Tr("Carry unused funds into the next period","භාවිත නොකළ මුදල් ඉදිරියට ගෙන යන්න"),false);
         var remind = Check(Tr("Alert me at the spending limit","සීමාවේදී දැනුම් දෙන්න"),true);
         if (Dialog(Tr("New budget","නව අයවැයක්"),Stack(
@@ -133,7 +133,7 @@ public partial class MainWindow
     {
         int days = Math.Max(1,(DateTime.Today-g.Plan.Schedule.Start).Days+1);
         var incoming = g.History.Where(x=>x.Amount>0).ToList();
-        var rows = g.History.Select(h=>new[] {DateLabel(h.Date),Friendly(h.Kind),$"#{h.JournalId}",Money(h.Amount)}).ToList();
+        var rows = g.History.Select(h=>new[] {DateLabel(h.Date),PlanActivity(h.Kind),$"#{h.JournalId}",Money(h.Amount)}).ToList();
         Dialog(g.Plan.Name,Stack(Txt($"{Tr("Contributions","දායකත්ව")}  {incoming.Count}    ·    {days} {Tr("days","දින")}"),
             ReportTable(g.Plan.Name,["Date","Type","Entry","Change"],rows)),width:760);
     }
@@ -146,7 +146,7 @@ public partial class MainWindow
         var challenge = CurrentChallenge(a);
         if (challenge == null) return new Border{Visibility=Visibility.Collapsed};
         var stats = Plans.Progress(challenge,a,DateTime.Today);
-        return Txt($"{Friendly(challenge.Schedule.Cycle)}    ·    {Tr("Expected","අපේක්ෂිත")}  {Money(stats.Expected,a.Currency)}    ·    " +
+        return Txt($"{FrequencyName(challenge.Schedule.Cycle)}    ·    {Tr("Expected","අපේක්ෂිත")}  {Money(stats.Expected,a.Currency)}    ·    " +
             $"{Tr("Saved","ඉතුරු කළ")}  {Money(stats.Actual,a.Currency)}    ·    {Tr("Missed","මඟ හැරුණු")}  {stats.Missed}",13,Muted);
     }
 
@@ -190,9 +190,9 @@ public partial class MainWindow
         var stats = Plans.Progress(p,a,DateTime.Today);
         var forecast = stats.Forecast is DateTime d ? DateLabel(d) : "—";
         var rows = stats.Periods.Reverse().Select(c=>new[] {DateLabel(c.Start),Money(c.Expected,a.Currency),
-            Money(c.Actual,a.Currency),c.Status}).ToList();
+            Money(c.Actual,a.Currency),PlanState(c.Status)}).ToList();
         var amountLeft = a.Target>0 ? Money(Math.Max(0,a.Target-a.Balance),a.Currency) : "—";
-        var info = Stack(Txt($"{Friendly(p.Schedule.Cycle)}    ·    {DateLabel(p.Schedule.Start)} — {PlanEnd(p)}",14,Muted),
+        var info = Stack(Txt($"{FrequencyName(p.Schedule.Cycle)}    ·    {DateLabel(p.Schedule.Start)} — {PlanEnd(p)}",14,Muted),
             Txt($"{Tr("Expected","අපේක්ෂිත")}  {Money(stats.Expected,a.Currency)}     ·     {Tr("Actual","සැබෑ")}  {Money(stats.Actual,a.Currency)}",17),
             Txt($"{Tr("Streak","අඛණ්ඩව")}  {stats.Streak}     ·     {Tr("Missed","මඟ හැරුණු")}  {stats.Missed}     ·     " +
                 $"{Tr("Daily average","දෛනික සාමාන්‍යය")}  {Money((long)decimal.Round(stats.DailyAverage),a.Currency)}"),

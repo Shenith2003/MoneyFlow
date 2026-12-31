@@ -29,7 +29,7 @@ public partial class MainWindow
         grid.SizeChanged+=(_,_)=>grid.Clip=new RectangleGeometry(new Rect(grid.RenderSize),frame.CornerRadius.TopLeft,frame.CornerRadius.TopLeft);
         return frame;
     }
-    FrameworkElement Metric(string name,long amount,string? code=null) => Stack(Txt(name,13,Muted),Txt(Money(amount,code),18,Ink,FontWeights.SemiBold));
+    FrameworkElement Metric(string name,long amount,string? code=null) => Stack(Txt(Local(name),13,Muted),Txt(Money(amount,code),18,Ink,FontWeights.SemiBold));
     FrameworkElement Figure(string label,long value,string glyph,Brush color)
     {
         var number=Txt(Money(value),23,Ink,FontWeights.SemiBold);number.TextWrapping=TextWrapping.NoWrap;
@@ -42,8 +42,8 @@ public partial class MainWindow
     {
         var visible=Db.Get("cards",string.Join('|',DashboardCards)).Split('|');
         var toggles=DashboardCards.Select(x=>Check(x,visible.Contains(x))).ToList();
-        if(Dialog("Customize dashboard",Stack([..toggles]),()=>{
-            var chosen=toggles.Where(x=>x.IsChecked==true).Select(x=>x.Content.ToString()).ToArray();
+        if(Dialog(Local("Customize dashboard"),Stack([..toggles]),()=>{
+            var chosen=toggles.Where(x=>x.IsChecked==true).Select(x=>(string)x.Tag).ToArray();
             if(chosen.Length==0)throw new ArgumentException("Select at least one card.");
             Db.Set("cards",string.Join('|',chosen));
         }))Refresh();
@@ -90,7 +90,7 @@ public partial class MainWindow
             var due=Plans.Due(ProfileId,DateTime.Today).Where(d=>d.Plan.Bill&&d.Currency==Currency).OrderBy(d=>d.Date).ToList();
             var list=Stack(Apart(Heading(Tr("Upcoming bills","ඉදිරි බිල්පත්")),GlyphButton("\uE787","Calendar",()=>Go("Calendar"))));
             foreach(var d in due.Take(5))
-                Append(list,[Apart(Stack(Txt(d.Name),Txt((d.Date<DateTime.Today?"Overdue   ":"")+DateLabel(d.Date),12,d.Date<DateTime.Today?Bad:Muted)),Txt(Money(d.Remaining),13,Ink,FontWeights.SemiBold))],12,0);
+                Append(list,[Apart(Stack(Txt(Private?PlanTypeName(d.Plan.Type):d.Name),Txt((d.Date<DateTime.Today?Local("Overdue")+"   ":"")+DateLabel(d.Date),12,d.Date<DateTime.Today?Bad:Muted)),Txt(Money(d.Remaining),13,Ink,FontWeights.SemiBold))],12,0);
             if(due.Count==0)Append(list,[Txt(Tr("No outstanding bills or loan payments.","ගෙවීමට බිල්පත් නොමැත."),14,Muted),Row(Btn("Manage bills",()=>Go("Bills")))],10,0);
             return Card(list);
         });
@@ -113,7 +113,7 @@ public partial class MainWindow
                 long value=s.Accounts.Where(a=>plan.AccountIds.Contains(a.Id)).Sum(a=>a.Balance);
                 Append(goals,[Apart(Txt(plan.Name),Txt(Money(value)+" / "+Money(plan.Schedule.Amount))),PlanBar(value,plan.Schedule.Amount)],9,0);
             }
-            if(goals.Children.Count==1)Append(goals,[Txt("Link accounts to a savings goal or set a container target.",14,Muted)],10,0);
+            if(goals.Children.Count==1)Append(goals,[Txt(Local("Link accounts to a savings goal or set a container target."),14,Muted)],10,0);
             Add(Card(goals));
         }
     }
@@ -155,10 +155,10 @@ public partial class MainWindow
             var pair=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
             pair.Children.Add(Bar(p.Income,mint));pair.Children.Add(Bar(p.Expense,orange));
             var hit=new Border{Background=Brushes.Transparent,Child=pair,Cursor=System.Windows.Input.Cursors.Hand,
-                ToolTip=$"{Stamp(p.Start)} – {Stamp(p.Finish)}\nIncome   {Money(p.Income)}\nExpenses   {Money(p.Expense)}"};
+                ToolTip=$"{Stamp(p.Start)} – {Stamp(p.Finish)}\n{Local("Income")}   {Money(p.Income)}\n{Local("Expenses")}   {Money(p.Expense)}"};
             hit.MouseLeftButtonUp+=(_,_)=>Safe(()=>{vm.From=p.Start;vm.To=p.Finish;vm.SetPeriod("Custom range");vm.Page="Transactions";Refresh();});
             bars.Children.Add(hit);
-            var label=Txt(p.Start.ToString(days==1?"HH:mm":days<=31?"dd":"dd MMM"),11.5,Muted);label.HorizontalAlignment=HorizontalAlignment.Center;labels.Children.Add(label);
+            var label=Txt(p.Start.ToString(days==1?"HH:mm":days<=31?"dd":"dd MMM",DisplayCulture),11.5,Muted);label.HorizontalAlignment=HorizontalAlignment.Center;labels.Children.Add(label);
         }
         for(int i=0;i<5;i++)graph.Children.Add(new Border{Background=Line,Height=1,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,i*38.5,0,0)});
         graph.Children.Add(bars);
@@ -169,9 +169,9 @@ public partial class MainWindow
     {
         var panel=Stack(Heading(Tr("Account distribution","ගිණුම් ව්‍යාප්තිය")));
         var visible=s.Accounts.Where(a=>a.Balance>0).OrderByDescending(a=>a.Balance).ToArray();
-        if(Private||s.Assets==0){Append(panel,[Txt(Private?"••••••":"No positive balances.",14,Muted)],12,0);return Card(panel);}
+        if(Private||s.Assets==0){Append(panel,[Txt(Private?"••••••":Local("No positive balances."),14,Muted)],12,0);return Card(panel);}
         var parts=visible.Take(4).Select(a=>(a.Name,a.Balance,a.Id)).ToList();
-        if(visible.Length>4)parts.Add(("Other",visible.Skip(4).Sum(a=>a.Balance),0));
+        if(visible.Length>4)parts.Add((Local("Other"),visible.Skip(4).Sum(a=>a.Balance),0));
         string[] palette=["#16856F","#6C83DF","#F3A568","#6EC2CC","#A597D3"];
         var ring=new Grid{Height=124,Width=124,HorizontalAlignment=HorizontalAlignment.Center};
         var center=Stack(Txt(visible.Length.ToString(),23,Ink,FontWeights.SemiBold),Txt(Tr("accounts","ගිණුම්"),12,Muted));

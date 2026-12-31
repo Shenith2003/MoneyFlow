@@ -5,6 +5,7 @@
 - Added journal recovery with linked offsets and audited reposting, verified receipt storage, profile category paths, atomic settings, parent budget matching and recurrence projections. The focused journal integration tests pass. UI and packaged release verification are in progress.
 - Encrypted SQLite storage and portable backups passed 31 focused tests including legacy migration, tamper detection and restore. The first desktop smoke launch used stale native dependencies and correctly refused to create a plaintext database. A fresh restore and Windows executable checks are required.
 - A forced restore resolved the provider issue. The desktop now checks the local lock before opening the database, offers optional Windows Hello on supported devices and requires a verified safety backup to upgrade an older workspace. Session tests pass. Live biometric or PIN consent still needs a provisioned device and a human operator.
+- Windows smoke passed on 17 pages and 22 reports in both English and Sinhala and 16 cancelled dialogs, including receipt actions and profile subcategories. Two A4 PDF pages rendered Sinhala and wrapped text correctly. PDF exports are unencrypted image-based documents, limited to 5,000 rows or 200 pages. Use CSV or XLSX for machine-readable data.
 - The previous preview results below are historical. They do not certify this candidate.
 
 ## 1.0.0 Windows preview
