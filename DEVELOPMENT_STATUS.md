@@ -1,6 +1,12 @@
 # Development status
 
+## Google Drive development
+
+- The first 51 synthetic cloud tests passed on Windows 11, including mock OAuth and Drive responses, encrypted token storage, in-memory SQLite, encrypted snapshot restore, conflict and retry cases. No real Google access or financial records were used. Google Console configuration and an authorized end-to-end test remain open.
+
 ## MoneyFlow 1.4.1 internal audit
+
+- [Stable 1.4.1](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.4.1) built from `c1f26c9` passed 290 tests, bilingual desktop checks and installer tests in isolated product identities. Defender reported no detections. All five public digests matched, the updater verified the complete MSI, and an in-place 1.4.0 upgrade preserved workspace file sizes and modification times. All 17 installed files and registration matched. No live ledger was opened. This release has no Google integration.
 
 - Thirteen balanced but inconsistent synthetic fixtures previously passed the database check. All thirteen now fail safely in **Check integrity** and backup creation without writing to the source. All 46 focused accounting, refund, archive and recovery checks passed. Five projects reported no known vulnerable packages after refreshing NuGet advisory data.
 - Verification now compares request data with indexed journal fields and reconstructed lines, checks refund limits over time, matches linked reversals and completed transfers, and recalculates exchange details. The shared validator runs before restoring a snapshot. Diagnostics exclude private transaction details.

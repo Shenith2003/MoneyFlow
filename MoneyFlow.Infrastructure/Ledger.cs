@@ -5,8 +5,9 @@ using MoneyFlow.Domain;
 
 namespace MoneyFlow.Infrastructure;
 
-/// <summary>Short-lived connections. Every mutation owns one immediate write transaction.</summary>
-public sealed partial class Ledger : ILedger
+/// <summary>Every mutation owns one immediate write transaction. Local connections
+/// are short-lived. Cloud workspaces use a private in-memory connection.</summary>
+public sealed partial class Ledger : ILedger, IDisposable
 {
     private const int SchemaVersion = 2;
     private const int ApplicationId = 0x4d464c57; // MFLW
@@ -20,45 +21,52 @@ public sealed partial class Ledger : ILedger
         Path = System.IO.Path.GetFullPath(path);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         mode = DatabaseProtection.Prepare(Path);
-        Write((db, tx) =>
-        {
-            var version = Scalar(db, tx, "PRAGMA user_version");
-            var id = Scalar(db, tx, "PRAGMA application_id");
-            if (version > SchemaVersion)
-                throw new InvalidDataException("This file requires a newer version of MoneyFlow.");
-            if (id != ApplicationId && (id != 0 || version != 0 ||
-                Scalar(db, tx, "SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'") != 0))
-                throw new InvalidDataException("This is not a MoneyFlow database.");
-            if (version < 1)
-            {
-                ApplyMigration(db,tx,"001Ledger.sql");
-                Run(db, tx, "PRAGMA application_id=0x4d464c57; PRAGMA user_version=1;");
-            }
-            if (Scalar(db, tx, "SELECT 1 FROM LedgerTransactions WHERE Posted=0 LIMIT 1") != 0)
-                throw new InvalidDataException("Unfinished ledger entries detected. Restore a verified backup.");
-            if (version < 2)
-            {
-                ApplyMigration(db,tx,"002Profiles.sql");
-                Run(db, tx, "PRAGMA user_version=2;");
-            }
-            InitializePlans(db, tx);
-            Run(db,tx,"CREATE INDEX IF NOT EXISTS AuditEntity ON AuditLogs(Entity,EntityId)");
-            return true;
-        });
+        Write(Initialize);
         // Losing the original file while the app is open must not create a new database.
         mode = SqliteOpenMode.ReadWrite;
     }
 
-    public SqliteConnection Open() => DatabaseProtection.OpenLive(Path, mode);
+    private bool Initialize(SqliteConnection db, SqliteTransaction tx)
+    {
+        var version = Scalar(db, tx, "PRAGMA user_version");
+        var id = Scalar(db, tx, "PRAGMA application_id");
+        if (version > SchemaVersion)
+            throw new InvalidDataException("This file requires a newer version of MoneyFlow.");
+        if (id != ApplicationId && (id != 0 || version != 0 ||
+            Scalar(db, tx, "SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'") != 0))
+            throw new InvalidDataException("This is not a MoneyFlow database.");
+        if (version < 1)
+        {
+            ApplyMigration(db,tx,"001Ledger.sql");
+            Run(db, tx, "PRAGMA application_id=0x4d464c57; PRAGMA user_version=1;");
+        }
+        if (Scalar(db, tx, "SELECT 1 FROM LedgerTransactions WHERE Posted=0 LIMIT 1") != 0)
+            throw new InvalidDataException("Unfinished ledger entries detected. Restore a verified backup.");
+        if (version < 2)
+        {
+            ApplyMigration(db,tx,"002Profiles.sql");
+            Run(db, tx, "PRAGMA user_version=2;");
+        }
+        InitializePlans(db, tx);
+        Run(db,tx,"CREATE INDEX IF NOT EXISTS AuditEntity ON AuditLogs(Entity,EntityId)");
+        return true;
+    }
+
+    public SqliteConnection Open() => IsMemory ? OpenMemorySnapshot() : DatabaseProtection.OpenLive(Path, mode);
 
     internal T Read<T>(Func<SqliteConnection, T> action)
     {
+        if (IsMemory)
+        {
+            lock (memoryGate) return action(ActiveMemory);
+        }
         using var db = Open();
         return action(db);
     }
 
     internal T Write<T>(Func<SqliteConnection, SqliteTransaction, T> action)
     {
+        if (IsMemory) return WriteMemory(action);
         lock (RestoreGate.Sync)
         {
             using var db = Open();

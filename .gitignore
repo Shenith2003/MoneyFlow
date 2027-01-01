@@ -13,6 +13,11 @@ TestResults/
 security.dat
 security.dat.*.new
 *.dpapi
+*.mfcloud
+client_secret*.json
+credentials.json
+google-client*.json
+token.json
 *.snapshot*
 *.pfx
 *.p12
