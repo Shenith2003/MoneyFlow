@@ -4,7 +4,7 @@ MoneyFlow 1.1.1 targets 64-bit Windows 10 build 17763 or later and Windows 11. I
 
 ## Windows Installer
 
-1. In the [private GitHub release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.1.1), download `MoneyFlow-1.1.1-win-x64.msi` and `SHA256SUMS.txt`. If you have a workspace, close the app and keep a verified encrypted backup before upgrading.
+1. In the [GitHub release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.1.1), download `MoneyFlow-1.1.1-win-x64.msi` and `SHA256SUMS.txt`. If you have a workspace, close the app and keep a verified encrypted backup before upgrading.
 2. From the download folder run `certutil.exe -hashfile .\MoneyFlow-1.1.1-win-x64.msi SHA256` and compare the result to the MSI entry. Stop if the result differs. See the signature details below before opening the file.
 3. Double-click the MSI and choose **Install**. Open **MoneyFlow** from the Start menu. It installs in `%LOCALAPPDATA%\MoneyFlow Desktop` for your Windows account. It has no service and does not automatically open a ledger after setup.
 4. To repair missing files, run the same MSI again and choose Repair. To remove the app use Windows **Settings → Apps → Installed apps → MoneyFlow → Uninstall**. Your financial data remains under `%LOCALAPPDATA%\MoneyFlow`. Preserve the complete data directory and any separately stored backups.

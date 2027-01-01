@@ -2,8 +2,8 @@
 
 ## MoneyFlow 1.1.1 for Windows x64
 
-- The release uses a self-signed certificate. Signing checks require the pinned public certificate and an independently verified timestamp. Windows can still display an unknown publisher warning. See [installer verification](docs/Installation.md).
-- The Windows installer uses a higher numeric version than RC2. The release checks cover a fresh installation and an optional RC2 upgrade test including downgrade protection, file comparison and cleanup.
+- The signed 1.1.1 executable and MSI passed checks against the pinned self-signed certificate and a separately verified DigiCert timestamp. The checks rejected an unsigned executable and a mismatched certificate fingerprint. Defender reported no detections in the executable, ZIP or MSI. Windows can still display an unknown publisher warning. See [installer verification](docs/Installation.md).
+- The Windows installer uses a higher numeric version than RC2. Fresh install, RC2 upgrade, downgrade rejection, custom folder retention, repair, Start menu registration and uninstall passed on Windows 11 x64. All 17 installed files matched the package. The unrelated test file survived. The PowerShell verification script now handles an empty Windows Installer product list correctly.
 - Microsoft Print to PDF produced a readable two-page synthetic statement. Both pages were rendered and checked for content. This test exercises the driver separately from the app's interactive print dialog.
 
 - Added ten lock and consent checks for a total of 169 passing automated tests with no skips. A separate interactive Windows Hello check using the application broker returned Verified on Windows 11 build 26300. The check did not open a financial workspace.

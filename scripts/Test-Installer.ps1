@@ -19,7 +19,8 @@ $menu=Join-Path ([Environment]::GetFolderPath("Programs")) "MoneyFlow.lnk"
 $registration='HKCU:\Software\MoneyFlow\Installer'
 $defaultTarget=Join-Path $env:LOCALAPPDATA "MoneyFlow Desktop"
 $engine=New-Object -ComObject WindowsInstaller.Installer
-$existing=$engine.RelatedProducts($upgrade)
+# The COM collection exposes a null Count for no matching products in Windows PowerShell.
+$existing=@($engine.RelatedProducts($upgrade))
 if ($existing.Count -gt 0 -or $engine.ProductState($product) -ne -1 -or $engine.ProductState($rcProduct) -ne -1 -or
     (Test-Path -LiteralPath $menu) -or (Test-Path -LiteralPath $defaultTarget) -or
     (Test-Path -LiteralPath $registration)) { throw "Run in a test profile without a prior MoneyFlow installation." }
@@ -75,7 +76,7 @@ function Invoke-MoneyFlowMsi([string]$Operation,[string]$Options,[switch]$Expect
 function Test-MoneyFlowRegistration([string]$Active,[string]$Absent) {
     $installed=Get-ItemProperty -LiteralPath $registration
     if ($engine.ProductState($Active) -ne 5 -or $engine.ProductState($Absent) -ne -1 -or
-        $engine.RelatedProducts($upgrade).Count -ne 1 -or $installed.Launcher -ne $Active -or
+        @($engine.RelatedProducts($upgrade)).Count -ne 1 -or $installed.Launcher -ne $Active -or
         $installed.Directory.TrimEnd('\') -ne $target -or (Test-Path -LiteralPath $defaultTarget) -or
         !(Test-Path -LiteralPath (Join-Path $target "MoneyFlow.exe") -PathType Leaf)) {
         throw "Unexpected product registration or installation folder for $Active."
@@ -131,7 +132,7 @@ finally {
 }
 if((Test-Path -LiteralPath $menu) -or (Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $defaultTarget) -or
    $engine.ProductState($product) -ne -1 -or $engine.ProductState($rcProduct) -ne -1 -or
-   $engine.RelatedProducts($upgrade).Count -ne 0 -or @(Get-ChildItem -LiteralPath $target -Recurse -File -Force).Count -ne 1 -or
+   @($engine.RelatedProducts($upgrade)).Count -ne 0 -or @(Get-ChildItem -LiteralPath $target -Recurse -File -Force).Count -ne 1 -or
    [IO.File]::ReadAllText($sentinel) -ne "retain") { throw "Uninstall or preservation of unrelated data failed." }
 Remove-Item -LiteralPath $sentinel
 if (!(Get-ChildItem -LiteralPath $target -Force)) { [IO.Directory]::Delete($target) }
