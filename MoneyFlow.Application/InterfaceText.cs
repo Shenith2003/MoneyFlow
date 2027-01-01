@@ -27,6 +27,7 @@ public static class InterfaceText
         ["A reversal cannot precede its original."] = "ගනුදෙනුවක් ආපසු හැරවීම එම ගනුදෙනුවට පෙර විය නොහැක.",
         ["A similar transaction already exists on this date. Continue with another entry?"] = "මෙම දිනයේ සමාන ගනුදෙනුවක් දැනටමත් ඇත. තවත් සටහනක් එක් කරන්නද?",
         ["A similar transaction already exists on this day."] = "මෙම දිනයේ සමාන ගනුදෙනුවක් දැනටමත් ඇත.",
+        ["A journal, its entries or its exchange details do not agree."] = "ගනුදෙනුව, එහි ගිණුම් සටහන් හෝ විනිමය විස්තර එකිනෙකට නොගැළපේ.",
         ["A stored receipt is damaged."] = "සුරැකි රිසිට්පතකට හානි වී ඇත.",
         ["A transfer needs two active asset accounts. Add the other account first."] = "මාරුවකට සක්‍රිය වත්කම් ගිණුම් දෙකක් අවශ්‍යයි. පළමුව අනෙක් ගිණුම එක් කරන්න.",
         ["Accent • #RRGGBB"] = "ප්‍රධාන වර්ණය • #RRGGBB",

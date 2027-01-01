@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 • Journal and backup checks
+
+- Verify stored transaction details against the posted entries, including fees, splits, refunds, completed transfers, reversals, exchange rates and rounding.
+- Stop an inconsistent archive before replacing a workspace. The same checks run from **Check integrity**. No account balances are rewritten.
+
 ## 1.4.0 • Bill credits and discounts
 
 - Overpay a bill or subscription and see the negative balance roll into later cycles. Fully covered dates no longer generate reminders. Enter a net invoice when the provider has already deducted the credit.

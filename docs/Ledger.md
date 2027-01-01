@@ -80,6 +80,12 @@ Backdated activity checks the balance timeline from the earliest affected time o
 
 SQLite uses its rollback journal with full synchronization. Keep the working file on reliable local storage. Never edit the file directly, copy it mid-write or delete recovery sidecars. The ledger integrity check runs SQLite integrity and foreign-key checks, verifies complete journals, effective dates, per-currency totals and denomination totals. It cannot detect every intentional alteration by a person with write access to the file. The working database and embedded receipts are encrypted under a key protected by the current Windows user profile. See [Backup and recovery](Backup.md) for encrypted archives.
 
+### Journal verification
+
+Version 1.4.1 checks that each request agrees with its indexed fields and the ordered account and ledger entries. It replays permanent account identities while ignoring later closures and seals. It also checks the linked legs of pending transfers and reversals, the per-category refund ceiling at each effective time and the stored exchange quote, rounding and gain or loss.
+
+These application checks run alongside SQLite's [database integrity and foreign key checks](https://www.sqlite.org/pragma.html#pragma_integrity_check) in app verification and backup validation. A failed comparison stops verification. Preserve the original and compare historical statements and a separately verified backup before taking action. A balanced, internally consistent journal can still have the wrong amount if it was entered incorrectly.
+
 ## Reproducing the tests
 
 From the solution directory, run the following PowerShell command with the .NET 10 SDK.

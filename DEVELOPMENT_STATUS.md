@@ -1,5 +1,11 @@
 # Development status
 
+## MoneyFlow 1.4.1 internal audit
+
+- Thirteen balanced but inconsistent synthetic fixtures previously passed the database check. All thirteen now fail safely in **Check integrity** and backup creation without writing to the source. All 46 focused accounting, refund, archive and recovery checks passed. Five projects reported no known vulnerable packages after refreshing NuGet advisory data.
+- Verification now compares request data with indexed journal fields and reconstructed lines, checks refund limits over time, matches linked reversals and completed transfers, and recalculates exchange details. The shared validator runs before restoring a snapshot. Diagnostics exclude private transaction details.
+- This is an internal consistency and defensive implementation review using disposable data. It cannot certify an entered amount against a real statement, validate a supplier invoice, or replace external accounting and security review.
+
 ## MoneyFlow 1.4.0 for Windows x64
 
 - [Stable release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.4.0) built from `9baaa5d`. All five public asset sizes and SHA-256 hashes matched the local files. The production updater downloaded and verified the signed descriptor and full installer. Both binaries passed the pinned certificate and timestamp checks. Windows does not trust the self-signed chain by default.

@@ -243,6 +243,7 @@ public sealed class BackupVault(string databasePath)
             Read("SELECT 1 FROM LedgerEntries e JOIN LedgerTransactions t ON e.TransactionId=t.Id WHERE e.Date<>t.Date LIMIT 1;") != null ||
             Read("SELECT 1 FROM LedgerEntries GROUP BY TransactionId, Currency HAVING SUM(Amount)<>0 LIMIT 1;") != null)
             throw new InvalidDataException("The backup format, database or ledger integrity check failed.");
+        JournalIntegrity.Validate(c, tx);
         ValidateReconciliations(c, tx);
         // The original request distinguishes a total entered on its own from
         // a denomination breakdown that has since lost some or all of its rows.

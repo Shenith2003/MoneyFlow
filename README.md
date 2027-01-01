@@ -60,7 +60,7 @@ Open **Profiles** to rename a profile, switch between personal and business, or 
 
 **පැතිකඩ** තුළ නම සහ වර්ගය වෙනස් කළ හැකියි. එක් පැතිකඩක් මැකීමට `DELETE` ටයිප් කරන්න. **සැකසුම් → දත්ත කළමනාකරණය → සියලු දත්ත මකන්න** තුළ `CLEAR ALL` ටයිප් කළ විට සියලු පැතිකඩ මැකීමට තහවුරු කළ හැකියි. කලින් ගත් උපස්ථ සහ යෙදුම් අගුල ඉවත් නොවේ.
 
-Upgrading from 1.2.0 or 1.3.0? Use **Settings → Check for updates**. Earlier releases need the [Windows installer](https://github.com/Shenith2003/MoneyFlow/releases/latest). [Read the release notes](CHANGELOG.md).
+Upgrading from 1.2.0, 1.3.0 or 1.4.0? Use **Settings → Check for updates**. Earlier releases need the [Windows installer](https://github.com/Shenith2003/MoneyFlow/releases/latest). [Read the release notes](CHANGELOG.md).
 
 | Workflow | What you can do |
 |---|---|
