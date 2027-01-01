@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-rc.2 • Windows Installer
+
+- Added per-user MSI setup, a Start menu shortcut, repair, uninstall and a script to verify the installed package and scan release assets.
+- Updated the x64 host, .NET runtime, SQLite provider and Windows data protection package to 10.0.16. Added build checks for package advisories and constant SQL text.
+- Strengthened backup validation and local lock configuration handling. Added regression coverage for failed restores, external settings changes and financial statements under different regional settings.
+
 ## 1.1.0-rc.1 • Windows x64
 
 - Encrypted the live workspace and added a verified backup before upgrading existing databases. Added archive version 2, legacy import, startup lock checks, idle protection and optional Windows Hello.

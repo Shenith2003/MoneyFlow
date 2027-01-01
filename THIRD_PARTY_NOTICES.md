@@ -2,6 +2,8 @@
 
 These notices accompany the self-contained Windows x64 release. Keep this file with the executable when distributing it. Some upstream notices cover optional components. Identical license texts appear once.
 
+The Windows installer uses [WiX Toolset and WixToolset.UI.wixext 5.0.2](https://github.com/wixtoolset/wix/tree/v5.0.2). Copyright (c) .NET Foundation and contributors. The [Microsoft Reciprocal License and source](https://github.com/wixtoolset/wix/blob/v5.0.2/LICENSE.TXT) are available from the WiX project.
+
 ## Distribution inventory
 
 | Component | Version | License or terms |

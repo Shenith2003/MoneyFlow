@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Each release gets its own product code. Keep UpgradeCode and the component paths stable. -->
+  <Package Name="MoneyFlow" Manufacturer="MoneyFlow" Version="$(var.ProductVersion)"
+           ProductCode="$(var.ProductCode)" UpgradeCode="FE8BB45C-E93D-4875-B2B3-E0A280FF0205"
+           Scope="perUser" Language="1033" InstallerVersion="500" Compressed="yes">
+    <SummaryInformation Description="MoneyFlow for Windows x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer MoneyFlow is already installed. Remove that version before installing this package."
+                  Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
+    <!-- Windows Installer reports compatibility build 9600 on newer PCs. -->
+    <Property Id="MONEYFLOWBUILD" Secure="yes">
+      <RegistrySearch Id="WindowsBuildNumber" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Bitness="always64" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR (VersionNT64 AND MONEYFLOWBUILD AND MONEYFLOWBUILD &gt;= 17763)" Message="MoneyFlow needs Windows 10 build 17763 or later on a 64-bit PC." />
+    <Icon Id="AppIcon.ico" SourceFile="$(var.IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Shenith2003/MoneyFlow" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousInstallDirectory" Root="HKCU" Key="Software\MoneyFlow\Installer"
+                      Name="Directory" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="MoneyFlow Desktop">
+        <Directory Id="GUIDES" Name="docs" />
+        <Directory Id="SCHEMA" Name="MoneyFlow.Infrastructure">
+          <Directory Id="MIGRATIONS" Name="Migrations" />
+        </Directory>
+        <Component Id="Launcher" Guid="E8C2FE2D-8F7C-41F1-B952-658353A51559">
+          <File Id="MoneyFlowExe" Source="$(var.AppFolder)\MoneyFlow.exe" Checksum="yes" />
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="MoneyFlow" Target="[#MoneyFlowExe]"
+                    WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" Description="Open your local MoneyFlow workspace" />
+          <RemoveFolder Id="RemoveApplication" On="uninstall" />
+          <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Launcher" Type="string" Value="[ProductCode]" KeyPath="yes" />
+          <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Directory" Type="string" Value="[INSTALLFOLDER]" />
+        </Component>
+        <Component Id="GuidesAndNotices" Guid="93EBD8AD-72B9-4F42-9D63-BD438D5C0ACB">
+          <File Source="$(var.AppFolder)\README.md" />
+          <File Source="$(var.AppFolder)\CHANGELOG.md" />
+          <File Source="$(var.AppFolder)\DEVELOPMENT_STATUS.md" />
+          <File Source="$(var.AppFolder)\ARCHITECTURE.md" />
+          <File Source="$(var.AppFolder)\THIRD_PARTY_NOTICES.md" />
+          <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Notices" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <DirectoryRef Id="GUIDES">
+      <Component Id="UserDocs" Guid="9680D8D9-600B-4A17-8B8C-7002A3C5097B">
+        <?foreach Doc in Backup;Imports;Installation;Ledger;Planning;UserGuide;WindowsHello ?>
+        <File Source="$(var.AppFolder)\docs\$(var.Doc).md" />
+        <?endforeach?>
+        <RemoveFolder Id="RemoveGuides" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Guides" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="SCHEMA">
+      <Component Id="PlanSchema" Guid="A99C9182-B76B-4733-BC96-6908884B7B86">
+        <File Source="$(var.AppFolder)\MoneyFlow.Infrastructure\Plans.cs" />
+        <RemoveFolder Id="RemovePlanSchema" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Plans" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="MIGRATIONS">
+      <Component Id="MigrationReference" Guid="B8773446-24D8-4ABB-88EA-2DD1DFC75B96">
+        <?foreach Migration in 001Ledger;002Profiles;003JournalTools ?>
+        <File Source="$(var.AppFolder)\MoneyFlow.Infrastructure\Migrations\$(var.Migration).sql" />
+        <?endforeach?>
+        <RemoveFolder Id="RemoveMigrations" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Migrations" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="MoneyFlow" Title="MoneyFlow" Level="1">
+      <ComponentRef Id="Launcher" />
+      <ComponentRef Id="GuidesAndNotices" />
+      <ComponentRef Id="UserDocs" />
+      <ComponentRef Id="PlanSchema" />
+      <ComponentRef Id="MigrationReference" />
+    </Feature>
+
+    <Binary Id="MoneyFlowIcon" SourceFile="$(var.IconFile)" />
+    <UIRef Id="WixUI_Common" />
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes" />
+      <TextStyle Id="BrandTitle" FaceName="Segoe UI" Size="18" Bold="yes" Red="7" Green="99" Blue="83" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Dialog Id="InstallMoneyFlow" Width="370" Height="270" Title="MoneyFlow Setup">
+        <Control Id="Mark" Type="Icon" X="20" Y="21" Width="35" Height="35" FixedSize="yes" IconSize="32" Text="MoneyFlowIcon" />
+        <Control Id="Title" Type="Text" X="62" Y="19" Width="283" Height="33" Transparent="yes" NoPrefix="yes" Text="{\BrandTitle}MoneyFlow" />
+        <Control Id="VersionLabel" Type="Text" X="22" Y="64" Width="326" Height="19" Text="{\WixUI_Font_Title}Windows x64   /   $(var.ReleaseName)" />
+        <Control Id="Intro" Type="Text" X="22" Y="93" Width="325" Height="40" Text="Install MoneyFlow for this Windows account. A shortcut will appear in the Start menu. Your records and backups stay separate from the program files." />
+        <Control Id="Location" Type="Text" X="22" Y="143" Width="325" Height="32" Text="Installation folder: [INSTALLFOLDER]" />
+        <Control Id="Reminder" Type="Text" X="22" Y="184" Width="325" Height="36" Text="Close MoneyFlow before upgrading. Keep a verified backup and its password in separate safe places." />
+        <Control Id="Line" Type="Line" X="0" Y="228" Width="370" Height="1" />
+        <Control Id="Install" Type="PushButton" X="204" Y="239" Width="73" Height="21" Default="yes" Text="&amp;Install">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="284" Y="239" Width="67" Height="21" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+      <?foreach DialogName in ErrorDlg;FatalError;FilesInUse;MsiRMFilesInUse;PrepareDlg;ProgressDlg;ResumeDlg;UserExit ?>
+      <DialogRef Id="$(var.DialogName)" />
+      <?endforeach?>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <InstallUISequence>
+        <Show Dialog="InstallMoneyFlow" Before="ExecuteAction" Condition="NOT Installed" />
+      </InstallUISequence>
+    </UI>
+  </Package>
+</Wix>

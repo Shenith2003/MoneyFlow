@@ -1,0 +1,66 @@
+[CmdletBinding()]
+param([string]$SigningThumbprint,[string]$TimestampUrl)
+$ErrorActionPreference="Stop"
+$root=Split-Path $PSScriptRoot -Parent
+$version=([xml](Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
+if ($version -ne "1.1.0-rc.2") { throw "Set a unique product code and increasing Windows Installer version before packaging a new release." }
+$name="MoneyFlow-$version-win-x64"
+$folder=Join-Path $root "artifacts/$name"
+$tools=Join-Path $root "artifacts/installer-tools"
+$exe=Join-Path $folder 'MoneyFlow.exe'
+$msi=Join-Path $root "artifacts/$name.msi"
+$ui=Join-Path $tools ".wix/extensions/WixToolset.UI.wixext/5.0.2/wixext5/WixToolset.UI.wixext.dll"
+$wix=Join-Path $tools 'wix.exe'
+$kit=Join-Path $tools '.store/wix/5.0.2/wix/5.0.2'
+$icon=Join-Path $root "MoneyFlow.Desktop/MoneyFlow.ico"
+function Get-MoneyFlowFileDigest([string]$File) {
+    $sha=[Security.Cryptography.SHA256]::Create()
+    $handle=[IO.File]::OpenRead($File)
+    try { return [BitConverter]::ToString($sha.ComputeHash($handle)).Replace("-","") }
+    finally { $handle.Dispose(); $sha.Dispose() }
+}
+if (($PSBoundParameters.ContainsKey("SigningThumbprint") -or $PSBoundParameters.ContainsKey("TimestampUrl")) -and
+    ($SigningThumbprint -notmatch '^[0-9a-fA-F]{40}$' -or $TimestampUrl -notmatch '^https?://')) {
+    throw "Supply both a trusted certificate thumbprint and timestamp service URL."
+}
+$head=(& git -C $root rev-parse HEAD)
+if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne "$version+$head") {
+    throw "The application must be built from the current release commit."
+}
+if (!(Test-Path -LiteralPath $wix)) {
+    & dotnet tool install wix --version 5.0.2 --tool-path $tools --allow-roll-forward --source https://api.nuget.org/v3/index.json
+    if ($LASTEXITCODE -ne 0) { throw "WiX restore failed." }
+}
+if ((Get-MoneyFlowFileDigest "$kit/wix.5.0.2.nupkg") -ne 'F30EF0C74E2A986126539C5780BE93AC24E8136EAF723B1937B26272703AE173' -or
+    (Get-MoneyFlowFileDigest "$kit/tools/net6.0/any/wix.dll") -ne '3E7E0BB70C7D945F2ADA2E902DDB5F36E99075A7B065DE5499B9CD92AA6DB117') {
+    throw "Unexpected WiX package or tool."
+}
+if (!(Test-Path -LiteralPath $ui)) {
+    Push-Location $tools
+    try {
+        & $wix extension add WixToolset.UI.wixext/5.0.2
+        if ($LASTEXITCODE -ne 0) { throw "WiX UI restore failed." }
+    } finally { Pop-Location }
+}
+if ((Get-MoneyFlowFileDigest $ui) -ne '5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E78A6AF055FDEF99E9E9E8F06') {
+    throw "Unexpected WiX UI extension."
+}
+$stage=Join-Path $tools ("build-"+[guid]::NewGuid().ToString('N')+".msi")
+& $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=1.1.0 RC2" -d "ProductCode=77A69D7E-FE4D-424A-A270-9EFE9969B078" -d "ProductVersion=1.1.0" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
+if ($LASTEXITCODE -ne 0) { throw "Windows Installer build or validation failed." }
+if ($SigningThumbprint) {
+    & signtool.exe verify /pa $exe
+    if ($LASTEXITCODE -ne 0) { throw "The packaged application must be signed." }
+    & signtool.exe sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $stage
+    if ($LASTEXITCODE -ne 0) { throw "Installer signing failed." }
+    & signtool.exe verify /pa $stage
+    if ($LASTEXITCODE -ne 0) { throw "Installer signature verification failed." }
+} else { Write-Warning "Unsigned installer." }
+Move-Item -LiteralPath $stage -Destination $msi -Force
+$digests=foreach($file in @($msi,"$folder.zip",$exe)) {
+    $line=(Get-MoneyFlowFileDigest $file)+"  "+[IO.Path]::GetFileName($file)
+    if ($file -eq $msi) { $line | Set-Content -LiteralPath "$msi.sha256" -Encoding ASCII }
+    $line
+}
+$digests | Set-Content -LiteralPath (Join-Path $root "artifacts/SHA256SUMS.txt") -Encoding ASCII
+$digests

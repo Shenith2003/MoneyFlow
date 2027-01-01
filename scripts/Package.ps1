@@ -36,4 +36,7 @@ try {
     Rename-Item -LiteralPath $stage -NewName $name
     Write-Output $out
     & "$PSScriptRoot/Archive.ps1"
+    if ($SigningThumbprint) {
+        & "$PSScriptRoot/Installer.ps1" -SigningThumbprint $SigningThumbprint -TimestampUrl $TimestampUrl
+    } else { & "$PSScriptRoot/Installer.ps1" }
 } finally { Pop-Location }
