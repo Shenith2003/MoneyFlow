@@ -27,6 +27,10 @@ public partial class MainWindow
         var notify=Check(Tr("Windows reminders while open","යෙදුම විවෘතව ඇති විට දැනුම්දීම්"),Db.Get("notify","1")=="1");
         var privacy=Check(Tr("Hide balances on startup","ආරම්භයේදී ශේෂ සඟවන්න"),Db.Get("private")=="1");
         var review=Pick(new[]{"1","7","14","30","90"},Db.Get("reviewDays","30"));
+        var updates=Check(Tr("Check GitHub on startup","ආරම්භයේදී GitHub පරීක්ෂා කරන්න"),UpdateChecksEnabled);
+        updates.IsEnabled=!demo;
+        var checkNow=Btn(Tr("Check for updates","යාවත්කාලීන බලන්න"),()=>CheckUpdates(startup:false));
+        checkNow.IsEnabled=!demo;
         var backup=Pick(new[]{"1","3","7","14","30"},Db.Get("backupDays","7"));
         void Save()
         {
@@ -41,7 +45,8 @@ public partial class MainWindow
                 ["profile"]=(profile.SelectedItem as Profile)?.Id.ToString()??"",["wallet"]=(wallet.SelectedItem as Account)?.Id.ToString()??"",
                 [ProfileId==null?"categories":"categories."+ProfileId]=categories.Text,["tags"]=tags.Text,
                 ["notes"]=notes.Text,["coins"]=coins.Text,["presets"]=presets.Text,["private"]=privacy.IsChecked==true?"1":"0",
-                ["notify"]=notify.IsChecked==true?"1":"0",["reviewDays"]=review.Text,["backupDays"]=backup.Text
+                ["notify"]=notify.IsChecked==true?"1":"0",["reviewDays"]=review.Text,["backupDays"]=backup.Text,
+                ["checkUpdates"]=updates.IsChecked==true?"1":"0"
             });
             vm.Load();ApplyTheme();Refresh();
         }
@@ -56,6 +61,9 @@ public partial class MainWindow
             Card(Stack(Heading(Tr("Cash & savings","මුදල් සහ ඉතුරුම්")),Txt(Tr("Use spaces between values. Prefix a value with ! to disable it.","අගයන් අතර ඉඩ තබන්න. අක්‍රිය කිරීමට අගය ඉදිරියෙන් ! යොදන්න."),13,Muted),
                 Pair(Field("Banknotes",notes),Field("Coins",coins)),Field("Quick deposit amounts",presets))),
             Card(Stack(Heading(Tr("Notifications","දැනුම්දීම්")),notify,Pair(Field("Reconcile every (days)",review),Field("Backup reminder (days)",backup)))),
+            Card(Stack(Heading(Tr("Software updates","මෘදුකාංග යාවත්කාලීන")),Apart(updates,checkNow),
+                Txt(Tr("Only the public release file is requested. Your records stay on this PC. Updates require your approval and a verified backup.",
+                    "GitHub වෙතින් නිකුතු ගොනුව පමණක් ඉල්ලයි. දත්ත මෙහි පවතී. ස්ථාපනයට ඔබේ අනුමැතිය හා තහවුරු කළ උපස්ථයක් අවශ්‍යයි."),13,Muted))),
             Apart(Txt("MoneyFlow   ·   v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+"   ·   "+Tr("Local workspace","දේශීය දත්ත"),13,Muted),Row(Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");}),Btn(Tr("Save changes","සුරකින්න"),Save,true))));
     }
 }

@@ -7,10 +7,16 @@ Use the profile and currency selectors at the top of the window before creating 
 ## Bills and subscriptions
 
 1. Open **Bills & subscriptions → New bill**. Choose the first due date, amount and frequency. You can set a last date and enable a reminder.
-2. Use **Record payment** for the oldest unpaid installment. Use **Schedule & history** to choose a different installment or inspect linked journal numbers. To pay an installment before its due date, enter the actual payment date.
+2. Use **Edit** to update the name, category, usual amount or schedule. **Record payment** opens the oldest unpaid installment. Enter the actual **Bill total for this date** and the **Amount paid now** separately. A Rs. 5,650 invoice with a Rs. 4,000 payment leaves Rs. 1,650. The next month can have a different price. Use **Schedule & history** to choose a different installment or inspect linked journal numbers. To pay an installment before its due date, enter the actual payment date.
 3. If a bank import or manual expense already recorded the payment, select **Link a recorded expense**. Choose the existing journal instead of paying twice. A journal can be linked once. Only unreversed, whole expense or credit card purchase entries in the matching profile and currency are eligible.
 4. Otherwise, select a payment account and enter the full or partial amount. Confirm the preview. The new expense and its link commit together. A subsequent payment cannot exceed the balance due.
 5. A reversed payment reopens the unpaid amount. To correct a payment, reverse it in **Transactions** and record the replacement. Use **Cancel schedule** to stop further reminders and installments while preserving linked payments.
+
+**Schedule & history → Change this bill total** corrects the total on an existing invoice, even one already marked paid. A larger total reopens the difference. Payments already recorded remain in the ledger. A recorded period keeps its price when you edit the usual amount.
+
+### Installment purchases
+
+Select **Bills & subscriptions → Installments** and choose KOKO Pay, Mint Pay, PayZy or Other. Enter the full purchase price, first due date, interval and number of payments (2 to 120) from your own agreement. Choose a custom day interval for schedules such as every 14 days. The earliest installments receive any extra cents. For a Rs. 100.01 purchase in three installments, the amounts are Rs. 33.34, Rs. 33.34 and Rs. 33.33. These are local reminders and payment records. The app does not connect to the providers, initiate payments or automatically recognize a loan balance. Record each expense once.
 
 The displayed subscription cost estimates are normalized from active contracts using 365 daily, 52 weekly, 12 monthly or 4 quarterly payments per year. They are comparison figures. The actual expense report uses posted transactions. Monthly schedules keep the original day when possible. A January 31 schedule uses the last day of February and returns to March 31.
 
@@ -18,7 +24,7 @@ Cancelling a schedule stops collection reminders for that entire schedule, inclu
 
 ## Loans, debts and advances
 
-1. Choose **Loans & debts → Record loan**. Use a unique account name for each loan. Record the contact, agreed interest terms and any notes. Select the initial cash account for money lent, borrowed or handled on another person's behalf.
+1. Choose **Loans & debts → Record loan**. Select a person or type a name. Add an optional loan reference or purpose. Use **Another loan** for a separate agreement with the same person. The amounts you owe and the amounts due to you appear separately under the person, with an individual row for each agreement. Record the agreed interest terms and any notes. Select the initial cash account for money lent, borrowed or handled on another person's behalf.
 2. For a debt or receivable that already existed when you started MoneyFlow, choose an existing balance option and enter the outstanding principal. This creates an opening entry without a cash movement. Avoid recording the same debt through both this screen and account setup.
 3. Set the first due date and the **principal** portion due each period. The final installment is limited to the balance. Early repayments count toward the earliest outstanding principal.
 4. Select **Make payment** or **Receive payment**. Enter principal and the actual interest paid or received separately. Both entries commit together. Only the interest affects profit. Enter zero for the portion that does not apply.

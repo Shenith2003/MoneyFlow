@@ -82,8 +82,10 @@ public partial class MainWindow
         Section(3,4,()=>{
             var all=accounts.ToDictionary(x=>x.Id);
             var list=Stack(Apart(Heading(Tr("Recent transactions","මෑත ගනුදෙනු")),Btn(Tr("View all","සියල්ල"),()=>Go("Transactions"))));
-            foreach(var j in s.Journals.Take(5))Append(list,[JournalRow(j,all)],6,0);
-            if(s.Journals.Count==0)Append(list,[Txt(Tr("No entries in this period.","මෙම කාලයේ ගනුදෙනු නොමැත."),14,Muted)],14,0);
+            var deleted=Db.DeletedEntryIds();
+            var recent=s.Journals.Where(j=>!deleted.Contains(j.Id)).Take(5).ToList();
+            foreach(var j in recent)Append(list,[JournalRow(j,all)],6,0);
+            if(recent.Count==0)Append(list,[Txt(Tr("No entries in this period.","මෙම කාලයේ ගනුදෙනු නොමැත."),14,Muted)],14,0);
             return Card(list);
         },()=>{
             var due=Plans.Due(ProfileId,DateTime.Today).Where(d=>d.Plan.Bill&&d.Currency==Currency).OrderBy(d=>d.Date).ToList();

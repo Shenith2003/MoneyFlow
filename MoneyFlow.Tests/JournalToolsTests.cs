@@ -32,6 +32,9 @@ public sealed partial class LedgerTests
         Assert.Throws<InvalidOperationException>(()=>ledger.RemoveJournal(spend,"Again"));
         var replacement=ledger.RestoreJournal(spend);
         Assert.NotEqual(spend,replacement);
+        Assert.Contains(spend,ledger.DeletedEntryIds());
+        Assert.DoesNotContain(replacement,ledger.DeletedEntryIds());
+        Assert.Equal(2,ledger.DeletedEntryIds().Count);
         Assert.Throws<InvalidOperationException>(()=>ledger.RestoreJournal(spend));
         Assert.Empty(ledger.Removed());
         Assert.Equal(8500,Balance(id));

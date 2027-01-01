@@ -1,5 +1,7 @@
 # Using MoneyFlow
 
+Press **F11** to switch to full screen. Press **F11** again or **Esc** to restore the previous size.
+
 ## Start with real balances
 
 Choose **Personal** or **Business** and enter a profile name. Use **Accounts & wallets** for cash, banks, cards, investments, property or debts. Use **Piggy banks** for physical saving containers. Enter money already held on the opening date as the opening amount. Enter an existing debt as a positive magnitude in the creation form. MoneyFlow displays the resulting credit balance as a negative number.
@@ -19,7 +21,7 @@ Select an opening date early enough to cover transactions you will import. A tra
 
 ## Review and correct
 
-Use **Remove** for eligible mistaken entries. Enter a reason. The original and its cancelling entry remain visible in the journal. **Transactions → Removed entries** lists recoverable items across dates for the active account, profile and currency filters. **Restore** revalidates the original date and later balances, then reposts the entry once with its receipts. Linked workflows, reconciliations and opening balances have separate rules.
+Use the trash button in **Transactions** or **Transfers** to delete an eligible mistaken entry. Check the account, amount and date, then confirm the reason. The original and its offset leave the working list. Use **Show deleted entries and their offsets** to inspect the history. **Transactions → Deleted transactions** lists recoverable items across dates for the active account, profile and currency filters. **Restore** revalidates the original date and later balances, then reposts the entry once with its receipts. For a linked bill payment, use **Reverse** and record the correct payment on the bill. Reconciliations and opening balances have separate rules.
 
 Use the profile and currency selectors at the top. The dashboard uses closing balances at the end of the selected period and period activity for income and expenses. The period choices run through today. Choose **Custom range** for historical dates. Selecting a chart segment opens its underlying transaction filter. The net flow card shows income less expenses. The cash flow report instead measures changes in liquid accounts and includes openings.
 

@@ -27,6 +27,12 @@ try {
     & "$PSScriptRoot/Smoke.ps1" -Executable $exe
     Copy-Item -LiteralPath docs -Destination $stage -Recurse
     Copy-Item -LiteralPath README.md,DEVELOPMENT_STATUS.md,CHANGELOG.md,ARCHITECTURE.md,THIRD_PARTY_NOTICES.md -Destination $stage
+    # The screenshots live only in the repository. Keep the installed guide offline.
+    $guide=Join-Path $stage "README.md"
+    $readme=[IO.File]::ReadAllText($guide)
+    $readme=$readme -replace '(?s)^.*?## Get started', "# MoneyFlow`r`n`r`n## Get started"
+    $readme=$readme -replace '(?ms)^\| Physical savings in English.*?^\- \*\*Cash and savings','- **Cash and savings'
+    [IO.File]::WriteAllText($guide,$readme)
     New-Item -ItemType Directory -Force -Path "$stage/MoneyFlow.Infrastructure/Migrations" | Out-Null
     Copy-Item -Path "MoneyFlow.Infrastructure/Migrations/*.sql" -Destination "$stage/MoneyFlow.Infrastructure/Migrations"
     Copy-Item -LiteralPath MoneyFlow.Infrastructure/Plans.cs -Destination "$stage/MoneyFlow.Infrastructure"
@@ -38,4 +44,8 @@ try {
     Write-Output $out
     & "$PSScriptRoot/Archive.ps1"
     & "$PSScriptRoot/Installer.ps1" @PSBoundParameters
+    if ($SelfSigned) {
+        & pwsh.exe -NoProfile -File "$PSScriptRoot/New-UpdateManifest.ps1"
+        if ($LASTEXITCODE -ne 0) { throw "Update descriptor signing failed." }
+    }
 } finally { Pop-Location }

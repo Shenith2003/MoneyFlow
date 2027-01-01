@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 • Variable bills, installments and updates
+
+- Edit bills and subscriptions, enter an invoice amount separately from the current payment and correct a previously paid bill total. Track KOKO Pay, Mint Pay and PayZy schedules locally.
+- Record multiple loans with the same contact and see separate debt and receivable totals. Reopen a deleted transaction from the recovery list. Press F11 for full screen.
+- Choose a program folder in the installer. Check GitHub for signed updates on startup or on demand. An in-app upgrade requires confirmation and a verified encrypted backup.
+- Fixed historical bill status, backdated bill and credit card overpayments, and refunds with repeated split categories. Strengthened validation of archived receipts, cash counts and contact links.
+- Upgrade from 1.1.1 with the MSI once. Confirm a verified backup before upgrading. The new planning schema requires 1.2.0 or later.
+
 ## 1.1.1 • Windows x64
 
 - Added timestamped self-signed signatures for the installer and application. Verification checks the public certificate fingerprint and the timestamp separately. Windows can still display an unknown publisher warning.

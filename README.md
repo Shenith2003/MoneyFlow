@@ -1,34 +1,92 @@
-# MoneyFlow
+<p align="center">
+  <img src=".github/assets/moneyflow.png" width="84" height="84" alt="MoneyFlow logo">
+</p>
 
-MoneyFlow 1.1.1 is an offline Windows x64 finance application built with .NET 10, WPF and SQLite. Double-entry accounting powers personal and business profiles, physical savings, account transfers, reconciliation, planning and reports.
+<h1 align="center">MoneyFlow</h1>
 
-## Windows setup
+<p align="center">
+  <strong>Offline personal and business finance for Windows</strong><br>
+  Track what you can spend, what you’ve set aside and what you still owe.<br>
+  English &nbsp;·&nbsp; සිංහල &nbsp;·&nbsp; Windows x64
+</p>
 
-Get the [Windows x64 release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.1.1). Verify the MSI against `SHA256SUMS.txt`, then run the installer and open **MoneyFlow** from Start. A portable ZIP is also available. The installer and executable carry timestamped self-signed signatures. Windows may show **Unknown publisher**. Check the release source and hashes, and leave the Windows trust store unchanged. The [installation guide](docs/Installation.md) covers testing, upgrades, repair and removal.
+<p align="center">
+  <a href="https://github.com/Shenith2003/MoneyFlow/releases/latest"><strong>Download the latest stable release</strong></a>
+  &nbsp;·&nbsp; <a href="docs/Installation.md">Install</a>
+  &nbsp;·&nbsp; <a href="docs/UserGuide.md">User guide</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">Release notes</a>
+</p>
 
-## Run from source
+![MoneyFlow dashboard in English with available cash, net worth, monthly activity, account balances and upcoming bills](.github/assets/dashboard.png)
 
-Install the .NET 10 SDK for Windows x64. Run these commands from the solution folder.
+*Fictional records from the sample workspace. The dashboard shows Rs. 130,065 available to spend and Rs. 90,000 set aside. Both count toward the Rs. 220,065 net worth.*
+
+## Get started
+
+1. Open the [latest release](https://github.com/Shenith2003/MoneyFlow/releases/latest). Choose the **MSI** for a Start menu shortcut or the **ZIP** for a portable copy. Both include the .NET runtime.
+2. Compare the downloaded file’s SHA-256 digest with its entry in `SHA256SUMS.txt`. Follow the [installation guide](docs/Installation.md) to install or extract the app.
+3. Open **MoneyFlow**, select your language and create a personal or business profile. Add a wallet or bank account with its opening balance. A new workspace starts empty.
+
+**Try the sample first.** From the folder containing the executable, run `.\MoneyFlow.exe --demo` in PowerShell. Look for **Sample workspace** in the title. This opens fictional records in a separate temporary folder.
+
+> [!IMPORTANT]
+> The Windows installer and executable use timestamped self-signed certificates. Windows may show **Unknown publisher**. Check the download source and hashes. Leave your Windows trust settings unchanged.
+
+### සිංහලෙන් පටන් ගන්න
+
+[නවතම අනුවාදය බාගන්න](https://github.com/Shenith2003/MoneyFlow/releases/latest). MoneyFlow විවෘත කර **සිංහල** තෝරන්න. පුද්ගලික හෝ ව්‍යාපාරික පැතිකඩක් සාදා පසුම්බියේ හෝ බැංකු ගිණුමේ දැනට ඇති මුදල ආරම්භක ශේෂය ලෙස ඇතුළත් කරන්න.
+
+කැටයකට මුදල් දැමූ විට **මුදල් මාරු** හරහා එය සටහන් කරන්න. පරිගණකය මාරු කිරීමට පෙර [උපස්ථයක් සාදා එය තහවුරු කරගන්න](docs/Backup.md). මුරපදය වෙනම ආරක්ෂිත තැනක තබාගන්න.
+
+## Everyday money
+
+| Physical savings in English | Dashboard in Sinhala |
+|:---:|:---:|
+| [![Two savings containers with separate balances, restrictions and progress toward their targets](.github/assets/savings.png)](.github/assets/savings.png) | [![සිංහලෙන් ශේෂ, ආදායම් සහ වියදම් පෙන්වන අඳුරු තේමාව](.github/assets/dashboard-si.png)](.github/assets/dashboard-si.png) |
+
+- **Cash and savings.** Move money between a wallet, bank account and piggy bank. Count notes and coins, compare them with the recorded balance and approve any adjustment.
+- **Personal and business accounts.** Track income, expenses, transfers, card purchases and repayments across profiles. MoneyFlow balances each journal separately in each currency.
+- **Statements and reports.** Review CSV or Excel imports before posting, check for duplicate entries and reconcile balances. Export reports as PDF, XLSX or CSV.
+
+## What changes in 1.2.0
+
+Upgrading from 1.1.1? Make a verified backup, close MoneyFlow and run the 1.2.0 installer once. Future updates can be started from the app. [Read the release notes](CHANGELOG.md).
+
+| Workflow | What you can do |
+|---|---|
+| Bills and subscriptions | Edit a plan and enter the actual bill total separately from the payment each cycle. A Rs. 5,650 bill with Rs. 4,000 paid leaves Rs. 1,650 outstanding. |
+| Installments | Track KOKO Pay, Mint Pay and PayZy installments locally. You record each payment yourself. |
+| Loans and debts | Keep separate loans for the same person and review them together under that person’s name. |
+| Corrections | Delete eligible mistaken transactions and restore them later. Balancing entries preserve the audit history. |
+| Windows setup | Choose the program folder during setup. Press <kbd>F11</kbd> to enter or leave full screen. |
+| Updates | MoneyFlow checks GitHub at startup unless you disable this in Settings. Installing an update requires your confirmation, a verified backup and a signature check. |
+
+## Protect your records
+
+Your encrypted workspace is tied to your Windows account. **Create and verify an encrypted backup** before upgrading, moving to another computer or changing Windows profiles. Keep the passphrase separately. Exported reports and extracted receipts are unencrypted.
+
+- [Backup and recovery](docs/Backup.md) · [Windows Hello and the app lock](docs/WindowsHello.md)
+- [Accounting rules](docs/Ledger.md) · [Planning](docs/Planning.md) · [Imports and exports](docs/Imports.md)
+- [Test coverage and known limits](DEVELOPMENT_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Build from source
+
+MoneyFlow uses .NET 10, WPF and SQLite. Install the .NET 10 SDK for Windows x64 and run these commands from the solution folder.
 
 ```powershell
-dotnet restore
-dotnet build -c Release
-dotnet test -c Release --no-build
-dotnet run --project MoneyFlow.Desktop -c Release --no-build
+dotnet restore MoneyFlow.sln
+dotnet build MoneyFlow.sln -c Release --no-restore
+dotnet test MoneyFlow.Tests -c Release --no-build
+dotnet run --project MoneyFlow.Desktop -c Release --no-build -- --demo
 ```
 
-For a temporary workspace containing only fictional records, add `-- --demo` to the last command. A normal first launch opens onboarding with an empty ledger.
+For the desktop smoke checks and self-contained packages, see [Build and package](docs/Installation.md#build-and-package).
 
-Read [development status](DEVELOPMENT_STATUS.md), [accounting rules](docs/Ledger.md), [planning](docs/Planning.md), [import and export](docs/Imports.md), and [backup and recovery](docs/Backup.md) before using this release. The encrypted live database is tied to the Windows user. **Create and verify a portable backup** before moving computers or changing profiles. Existing preview databases require a one-time upgrade. No independent accounting or security certification is implied.
+<details>
+<summary>GitHub updates for contributors</summary>
 
-## Start here
+The primary development checkout uses a repository-local post-commit hook to push a named branch to the matching branch in `Shenith2003/MoneyFlow`. It never stages files or forces updates. A failed push leaves a local commit for retry. Other clones can opt in after reviewing the hook with `git config --local core.hooksPath .githooks`. Use `git status --short --branch` and `git ls-remote origin refs/heads/main` to confirm synchronization.
 
-- [Installation and portable builds](docs/Installation.md)
-- [User guide and Sinhala introduction](docs/UserGuide.md)
-- [Architecture](ARCHITECTURE.md) and [release notes](CHANGELOG.md)
-- [Windows Hello and app lock](docs/WindowsHello.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
+Keep personal financial records, receipts, backups and credentials outside the repository.
 
-## GitHub updates
-
-The primary development checkout uses a repository-local post-commit hook. It pushes new commits on a named branch to the same branch in the Shenith2003/MoneyFlow repository. It never stages files or forces updates. Uncommitted edits remain local. A failed push leaves a local commit for retry. Other clones can opt in after reviewing the hook with `git config --local core.hooksPath .githooks`. Use `git status --short --branch` and `git ls-remote origin refs/heads/main` to confirm synchronization. Keep personal records and credentials outside the repository.
+</details>

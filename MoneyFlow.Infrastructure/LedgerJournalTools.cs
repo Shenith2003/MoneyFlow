@@ -101,6 +101,11 @@ public sealed partial class Ledger
         return offset;
     });
 
+    // The working register hides both sides. Statements retain the full trail.
+    public HashSet<long> DeletedEntryIds()=>Read(db=>Query(db,null,"""
+        SELECT JournalId FROM RemovedJournals UNION ALL SELECT OffsetId FROM RemovedJournals
+        """, r=>r.GetInt64(0)).ToHashSet());
+
     public List<RemovedJournal> Removed()=>Read(db=>Query(db,null,"""
         SELECT d.JournalId,t.Data,d.RemovedAt,r.Data FROM RemovedJournals d
         JOIN LedgerTransactions t ON t.Id=d.JournalId JOIN LedgerTransactions r ON r.Id=d.OffsetId

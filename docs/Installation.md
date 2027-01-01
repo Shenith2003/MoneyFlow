@@ -1,15 +1,21 @@
 # Installing MoneyFlow on Windows
 
-MoneyFlow 1.1.1 targets 64-bit Windows 10 build 17763 or later and Windows 11. It was tested on Windows 11 x64. Testing on a separate Windows 10 PC is pending.
+MoneyFlow 1.2.0 targets 64-bit Windows 10 build 17763 or later and Windows 11. It was tested on Windows 11 x64. Clean-machine testing on Windows 10 and 11 is pending. The installer checks the build number. For deployment, also check [Microsoft's .NET 10 support matrix](https://learn.microsoft.com/en-us/dotnet/core/install/windows) for the exact Windows edition and servicing status.
 
 ## Windows Installer
 
-1. In the [GitHub release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.1.1), download `MoneyFlow-1.1.1-win-x64.msi` and `SHA256SUMS.txt`. If you have a workspace, close the app and keep a verified encrypted backup before upgrading.
-2. From the download folder run `certutil.exe -hashfile .\MoneyFlow-1.1.1-win-x64.msi SHA256` and compare the result to the MSI entry. Stop if the result differs. See the signature details below before opening the file.
-3. Double-click the MSI and choose **Install**. Open **MoneyFlow** from the Start menu. It installs in `%LOCALAPPDATA%\MoneyFlow Desktop` for your Windows account. It has no service and does not automatically open a ledger after setup.
+1. In the [GitHub release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.2.0), download `MoneyFlow-1.2.0-win-x64.msi` and `SHA256SUMS.txt`. If you have a workspace, close the app and keep a verified encrypted backup before upgrading.
+2. From the download folder run `certutil.exe -hashfile .\MoneyFlow-1.2.0-win-x64.msi SHA256` and compare the result to the MSI entry. Stop if the result differs. See the signature details below before opening the file.
+3. Open the MSI, choose **Next**, review the destination, then select **Install**. Browse to a different writable program folder if needed. Keep it apart from your MoneyFlow data and backups. Open **MoneyFlow** from the Start menu. The default location is `%LOCALAPPDATA%\MoneyFlow Desktop` for your Windows account. It has no service and does not automatically open a ledger after setup.
 4. To repair missing files, run the same MSI again and choose Repair. To remove the app use Windows **Settings → Apps → Installed apps → MoneyFlow → Uninstall**. Your financial data remains under `%LOCALAPPDATA%\MoneyFlow`. Preserve the complete data directory and any separately stored backups.
 
-**Upgrading from RC2**. Run the new installer after closing the old version and backing up. Version 1.1.1 uses a higher Windows Installer version than RC2 (1.1.0). The installer reads the previous installation folder. Keep your backup and passphrase until you have checked your balances and receipts.
+**Upgrading from v1.1.1 or RC2** requires one manual installation of 1.2.0. Close MoneyFlow first. Back up the workspace and verify the archive before upgrading. The installer reads the previous program folder. On first launch, the database upgrade preserves existing bills and connects existing loan plans to contacts. Keep the old backup and passphrase until you have compared your statements and receipts. Older versions cannot read the new planning schema.
+
+## Update checks
+
+Starting in 1.2.0, MoneyFlow requests a small signed file from the latest stable GitHub release on startup. No ledger, contact, credential or balance is sent. Like other web requests, GitHub receives the network address and client identification. The financial features remain available offline. Turn off **Settings → Software updates → Check GitHub on startup** and save changes to disable this request. **Check for updates** works independently. Sample and smoke runs skip network checks.
+
+If a newer version is available, approve the download, choose a backup passphrase and keep it separately. MoneyFlow verifies the signed version, installer digest, ledger and encrypted backup before asking to close and install. Declining keeps the current version. Downloaded files are staged in `%LOCALAPPDATA%\MoneyFlow Updates`. After installation, start MoneyFlow from Start. A portable copy opens the regular MSI wizard and leaves the old portable folder intact.
 
 ## Signature and publisher
 
@@ -23,7 +29,7 @@ cbbaf5b0b1b1f278cedb9307b768e9d714e63d166e93e4bb3ccc61cbdcd8852f
 
 ## Portable package
 
-1. Compare the ZIP against its supplied SHA-256 file with `certutil.exe -hashfile .\MoneyFlow-1.1.1-win-x64.zip SHA256`. A matching hash detects damage in transit. Extract the ZIP to a folder you own. Verify the extracted executable against the MoneyFlow.exe entry in SHA256SUMS.txt.
+1. Compare the ZIP against its supplied SHA-256 file with `certutil.exe -hashfile .\MoneyFlow-1.2.0-win-x64.zip SHA256`. A matching hash detects damage in transit. Extract the ZIP to a folder you own. Verify the extracted executable against the MoneyFlow.exe entry in SHA256SUMS.txt.
 2. Open `MoneyFlow.exe`. It includes the .NET desktop runtime and extracts native components into the Windows per-user temporary location at startup. No subscription, bank sign-in or network connection is required.
 3. Select a language, personal or business profile and currency, then add a wallet. For instructions see [User Guide](UserGuide.md). To restore a previous installation choose **Restore from backup** on the welcome screen.
 4. Secure your computer and set up [backups](Backup.md) before relying on the application. Keep a separate copy of any receipts linked with an older release. New embedded files travel with the backup.
@@ -49,14 +55,17 @@ The build runs Release tests and launches a temporary UI session. Use `-SkipSmok
 
 After packaging a clean Git revision, run `.\scripts\Verify-Release.ps1` for a publicly trusted build or add `-SelfSigned` for the pinned local identity. Use a test profile without an existing MoneyFlow installation. It verifies the commit, digests, ZIP contents and Git file paths, scans the three assets using Microsoft Defender with the device's existing protection settings, and performs a temporary per-user installation. It tests the installed files, Start menu, repair, isolated desktop workflows and uninstall. It retains logs locally under `artifacts`. Test approval for an actual device's Windows Hello and a separate Windows 10 machine remains manual.
 
-The 1.1.1 release uses the following commands on the signing machine. The private key stays in the current user's Windows certificate store. The Windows SDK x64 signing tools and the Git for Windows CA bundle are required. The script checks the [osslsigncode 2.17](https://github.com/mtrojnar/osslsigncode/releases/tag/2.17) verifier against pinned hashes, checks the signer against the certificate above and checks the timestamp against the CA bundle. Timestamping sends a digest to DigiCert. The offline MoneyFlow application does not use this service.
+PowerShell 7 and the Windows SDK are needed for signing. The 1.2.0 release uses the following commands on the signing machine. The private key stays in the current user's Windows certificate store. The Windows SDK x64 signing tools and the Git for Windows CA bundle are required. The script checks the [osslsigncode 2.17](https://github.com/mtrojnar/osslsigncode/releases/tag/2.17) verifier against pinned hashes, checks the signer against the certificate above and checks the timestamp against the CA bundle. Timestamping sends a digest to DigiCert. The offline MoneyFlow application does not use this service.
 
 ```powershell
 .\scripts\Package.ps1 -SelfSigned
 .\scripts\Verify-Release.ps1 -SelfSigned
-# Requires the original RC2 MSI in artifacts
+# Requires the original 1.1.1 and RC2 installers in artifacts
+.\scripts\Test-Installer.ps1 -UpgradeFromStable
 .\scripts\Test-Installer.ps1 -UpgradeFromRC2
 ```
+
+The self-signed packaging path also publishes a signed version and MSI SHA-256 in `MoneyFlow-update.txt` for the updater. Include it as a release asset. Run `pwsh -File scripts/Test-Update.ps1 -Published` after publication to verify the feed and download without installing anything.
 
 Run `scripts/Test-InterruptedWrite.ps1` for isolated process recovery tests. On a machine with a local Microsoft Print to PDF queue, Windows PowerShell can run `scripts/Test-VirtualPrint.ps1` to verify a two-page synthetic statement. For the interactive Windows Hello test see [Windows Hello](WindowsHello.md).
 

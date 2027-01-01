@@ -15,6 +15,31 @@ public partial class MainWindow
     // to normal dialogs. These two submissions never require external confirmation.
     Action<Window>? releaseForm;
 
+    void CheckFullScreen()
+    {
+        void Press(System.Windows.Input.Key key)
+        {
+            var e = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(this)!, Environment.TickCount, key)
+                { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            RaiseEvent(e);
+            if (!e.Handled) throw new InvalidOperationException("Full screen shortcut was not handled.");
+        }
+        var style = WindowStyle;
+        var resize = ResizeMode;
+        foreach (var original in new[]{WindowState.Normal, WindowState.Maximized})
+        {
+            WindowState = original;
+            Press(System.Windows.Input.Key.F11);
+            if (!fullScreen || WindowState != WindowState.Maximized || WindowStyle != WindowStyle.None)
+                throw new InvalidOperationException("F11 did not enter full screen.");
+            Press(original == WindowState.Normal ? System.Windows.Input.Key.F11 : System.Windows.Input.Key.Escape);
+            if (fullScreen || WindowState != original || WindowStyle != style || ResizeMode != resize)
+                throw new InvalidOperationException("Full screen did not restore the previous window.");
+        }
+        WindowState = WindowState.Normal;
+    }
+
     static IEnumerable<T> CheckControls<T>(DependencyObject parent) where T : FrameworkElement
     {
         foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())

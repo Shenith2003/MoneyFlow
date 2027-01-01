@@ -1,6 +1,10 @@
 # Development status
 
-## 1.2.0 development and validation
+## MoneyFlow 1.2.0 for Windows x64
+
+- Tested on Windows 11 Pro x64 build 26300. The signed 1.1.1 application created an isolated sample with 40 journals. After the upgrade, 13 sets of original table data matched, including receipts, settings and postings. The protected database key stayed unchanged. Restoring the older planning archive under a fresh key and then upgrading also preserved the data.
+- The desktop run passed English and Sinhala navigation, 136 simulated display layouts, 26 modal cancellation checks, F11 and Esc transitions from normal and maximized windows, deletion and receipt recovery. A normal launch can check a signed update descriptor on GitHub. Installation requires approval, the expected MSI digest and a verified encrypted backup.
+- Remaining validation includes clean Windows 10 and 11 systems, physical power interruption and third-party professional review. This internal accounting and defensive security review used synthetic records. It should not be taken as independent certification.
 
 - Added editable bills, separate invoice and payment amounts, corrections to previously paid totals, and configurable KOKO Pay, Mint Pay and PayZy installment schedules. A contact can hold multiple receivables and debts with separate balances. The planning upgrade preserves recorded due-date totals and links existing loan plans to contacts. Backups support both planning schema versions.
 - 215 automated Release tests passed on Windows 11 with no skips. The suite includes variable invoices, rounding of the last installment, plan edits, migration from planning schema 1, repeated borrowing, repayment, reassignment and restoration to a separately keyed database.

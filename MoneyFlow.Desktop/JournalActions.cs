@@ -66,13 +66,17 @@ public partial class MainWindow
             Render();
         })),files],8,0);
     }
-    void RemoveEntry(long id)
+    void RemoveEntry(Journal entry)
     {
-        var reason=Box();
-        if(Dialog(Tr("Remove entry #","ගනුදෙනුව ඉවත් කරන්න #")+id,Stack(
+        var reason=Box(Tr("Entered by mistake","වැරදීමකින් ඇතුළත් කළා"));
+        var p=entry.Data;
+        var account=Db.Accounts().Single(a=>a.Id==p.AccountId);
+        if(Dialog(Tr("Delete transaction #","ගනුදෙනුව මකන්න #")+entry.Id,Stack(
+            Heading($"{account.Name}  ·  {Money(p.Amount,account.Currency)}"),
+            Txt($"{Stamp(p.Date)}  ·  {PlanActivity(p.Kind)}  {p.Description}"),
             Txt(Tr("This cancels the entry on its original date. The original and offset remain in history. Restore it later in Transactions.",
                 "මුල් දිනයේදී ගනුදෙනුව අවලංගු වේ. සටහන් දෙකම ඉතිහාසයේ පවතී. ගනුදෙනු පිටුවෙන් නැවත පිහිටුවිය හැක.")),Field("Reason",reason)),
-            ()=>Db.RemoveJournal(id,Required(reason,"a reason")),Tr("Remove","ඉවත් කරන්න")))Refresh();
+            ()=>Db.RemoveJournal(entry.Id,Required(reason,"a reason")),Tr("Delete","මකන්න")))Refresh();
     }
     void RecoveryList(bool transfers)
     {
@@ -85,7 +89,7 @@ public partial class MainWindow
             ||r.Original.Payments?.Any(x=>vm.Scope.Contains(all[x.AccountId]))==true)).ToList();
         if(items.Count==0)return;
         var rows=Stack();
-        var expander=new Expander{Header=Tr("Removed entries • all dates","ඉවත් කළ ගනුදෙනු • සියලු දින")+"  ("+items.Count+")",Content=rows};
+        var expander=new Expander{Header=Tr("Deleted transactions • all dates","මකා දැමූ ගනුදෙනු • සියලු දින")+"  ("+items.Count+")",Content=rows};
         expander.Expanded+=(_,_)=>{
             if(rows.Children.Count!=0)return;
             foreach(var item in items)

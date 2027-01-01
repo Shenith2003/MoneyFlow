@@ -66,7 +66,13 @@ public partial class MainWindow
         CountAccount(Accounts().First(x=>x.Sealed),true);
         ManageCategories(Db.Profiles().First().Id);
         JournalDetail(Db.History().First(j=>j.Data.Kind==Kind.Expense),Db.Accounts().ToDictionary(a=>a.Id));
-        if(dialogCount-before!=8||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
+        var bill=Plans.All().First(p=>p.Type==PlanType.Bill);
+        NewBill();
+        EditBill(null,true);
+        EditBill(bill);
+        PayCycle(Plans.Unpaid(bill,Plans.Payments())!);
+        NewLoan();
+        if(dialogCount-before!=13||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
     }
     async Task ExerciseHistoricalRecovery()
     {
@@ -74,7 +80,10 @@ public partial class MainWindow
         var id=Db.CreateAccount(new("Temporary sample",AccountKind.Wallet,Db.Profiles().First().Id,Created:DateTime.Today),1000);
         var document=new Receipt("sample.csv","example,1.25"u8.ToArray());
         var expense=Db.Post(new Posting(Kind.Expense,id,125,DateTime.Now,Category:"Food / Drinks",Attachment:document.Name){NewReceipt=document});
-        Db.RemoveJournal(expense,"Sample duplicate");
+        var record=Db.History().Single(j=>j.Id==expense);
+        SubmitSampleForm(()=>RemoveEntry(record),_=>{},Tr("Delete","මකන්න"));
+        if(!Db.DeletedEntryIds().Contains(expense) || Db.Accounts().Single(a=>a.Id==id).Balance!=1000)
+            throw new InvalidOperationException("Delete did not offset the sample expense.");
         vm.From=DateTime.Today.AddMonths(-1);vm.To=DateTime.Today.AddTicks(-1);vm.SetPeriod("Custom range");
         Go("Transactions");await pageReady;
         var bin=Body.Children.OfType<System.Windows.Controls.Expander>().Single();
@@ -92,6 +101,7 @@ public partial class MainWindow
         try
         {
             WindowState=WindowState.Normal;Width=1360;Height=900;
+            CheckFullScreen();
             async Task Capture(string name)
             {
                 await pageReady;

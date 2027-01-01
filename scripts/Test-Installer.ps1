@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Installer, [string]$SourceDirectory, [switch]$SkipSmoke, [switch]$UpgradeFromRC2)
+param([string]$Installer, [string]$SourceDirectory, [switch]$SkipSmoke, [switch]$UpgradeFromRC2, [switch]$UpgradeFromStable)
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
 $version=([xml](Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
@@ -10,10 +10,19 @@ $msi=(Resolve-Path -LiteralPath $Installer).Path
 $source=(Resolve-Path -LiteralPath $SourceDirectory).Path
 $artifacts=(Resolve-Path -LiteralPath (Join-Path $root 'artifacts')).Path
 if (!$msi.StartsWith($artifacts+'\',[StringComparison]::OrdinalIgnoreCase)) { throw "Use a local MoneyFlow build in artifacts." }
-$product="{1E722A7C-EFB3-402C-B26D-445DE77F7C59}"
+$product="{53079F0E-11BD-457B-B6B5-ECF57E72B96E}"
 $rcProduct="{77A69D7E-FE4D-424A-A270-9EFE9969B078}"
 $rcMsi=Join-Path $artifacts "MoneyFlow-1.1.0-rc.2-win-x64.msi"
 $rcDigest="b2fc553e00416f91536de38b6387a04b748822a11272de0d411cf59cfbe7e284"
+$previousVersion='1.1.0'
+if($UpgradeFromStable) {
+    if($UpgradeFromRC2){ throw 'Select only one prior version.' }
+    $rcProduct="{1E722A7C-EFB3-402C-B26D-445DE77F7C59}"
+    $rcMsi=Join-Path $artifacts "MoneyFlow-1.1.1-win-x64.msi"
+    $rcDigest="69ccf9474f0fe02426a2f14ec2bfdc77d5399e6f84229324bcb68d813f38eb65"
+    $previousVersion='1.1.1'
+}
+$upgradeTest=$UpgradeFromStable -or $UpgradeFromRC2
 $upgrade="{FE8BB45C-E93D-4875-B2B3-E0A280FF0205}"
 $menu=Join-Path ([Environment]::GetFolderPath("Programs")) "MoneyFlow.lnk"
 $registration='HKCU:\Software\MoneyFlow\Installer'
@@ -30,11 +39,11 @@ function Get-MoneyFlowHash([string]$Path) {
     try { return [BitConverter]::ToString($sha.ComputeHash($inputStream)).Replace("-","") }
     finally { $inputStream.Dispose(); $sha.Dispose() }
 }
-function Test-MoneyFlowRC2Digest {
+function Test-MoneyFlowPriorDigest {
     if (!(Test-Path -LiteralPath $rcMsi -PathType Leaf) -or
         ((Get-Item -LiteralPath $rcMsi).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         (Get-MoneyFlowHash $rcMsi) -ne $rcDigest) {
-        throw "Expected the original RC2 MSI in artifacts with SHA-256 $rcDigest."
+        throw "Expected the original $previousVersion MSI in artifacts with SHA-256 $rcDigest."
     }
 }
 function Test-MoneyFlowMsiMetadata([string]$Package,[string]$Code,[string]$ExpectedVersion) {
@@ -49,10 +58,10 @@ function Test-MoneyFlowMsiMetadata([string]$Package,[string]$Code,[string]$Expec
         throw "Unexpected installer identity, version or scope in $Package."
     }
 }
-Test-MoneyFlowMsiMetadata $msi $product "1.1.1"
-if ($UpgradeFromRC2) {
-    Test-MoneyFlowRC2Digest
-    Test-MoneyFlowMsiMetadata $rcMsi $rcProduct "1.1.0"
+Test-MoneyFlowMsiMetadata $msi $product "1.2.0"
+if ($upgradeTest) {
+    Test-MoneyFlowPriorDigest
+    Test-MoneyFlowMsiMetadata $rcMsi $rcProduct $previousVersion
 }
 $session=Join-Path $artifacts ("install-check-"+[guid]::NewGuid().ToString("N"))
 $target=Join-Path $session "Program Files"
@@ -61,13 +70,13 @@ function Invoke-MoneyFlowMsi([string]$Operation,[string]$Options,[switch]$Expect
     $log=Join-Path $session "$Operation.log"
     $proc=Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList "$Options /qn /norestart /l*v ""$log""" -WindowStyle Hidden -Wait -PassThru
     if ($ExpectDowngradeBlock) {
-        # Error 1603 alone could also mean an unrelated failure. Require RC2's
+        # Error 1603 alone could also mean an unrelated failure. Require the prior MSI's
         # launch condition message and then re-check the active installation.
         if ($proc.ExitCode -ne 1603 -or
             !(Select-String -LiteralPath $log -SimpleMatch "A newer MoneyFlow is already installed." -Quiet)) {
-            throw "RC2 downgrade block was not confirmed ($($proc.ExitCode)). Review $log"
+            throw "Older version downgrade block was not confirmed ($($proc.ExitCode)). Review $log"
         }
-        Write-Output "RC2 rejected the downgrade because the newer release is installed."
+        Write-Output "$previousVersion rejected the downgrade because the newer release is installed."
         return
     }
     if ($proc.ExitCode -ne 0) { throw "$Operation failed ($($proc.ExitCode)). Review $log" }
@@ -98,19 +107,19 @@ function Test-MoneyFlowInstalledFiles {
 }
 $sentinel=Join-Path $target "User-created-test-note.txt"
 try {
-    if ($UpgradeFromRC2) {
-        Invoke-MoneyFlowMsi "InstallRC2" "/i ""$rcMsi"" INSTALLFOLDER=""$target"""
+    if ($upgradeTest) {
+        Invoke-MoneyFlowMsi "InstallPrior" "/i ""$rcMsi"" INSTALLFOLDER=""$target"""
         Test-MoneyFlowRegistration $rcProduct $product
     } else {
         Invoke-MoneyFlowMsi "Install" "/i ""$msi"" INSTALLFOLDER=""$target"""
         Test-MoneyFlowRegistration $product $rcProduct
     }
     [IO.File]::WriteAllText($sentinel,"retain")
-    if ($UpgradeFromRC2) {
-        # The upgrade must discover RC2's custom location from its registry entry.
+    if ($upgradeTest) {
+        # The upgrade must discover the prior MSI's custom location from its registry entry.
         Invoke-MoneyFlowMsi "Upgrade" "/i ""$msi"""
         Test-MoneyFlowInstalledFiles
-        Test-MoneyFlowRC2Digest
+        Test-MoneyFlowPriorDigest
         Invoke-MoneyFlowMsi "Downgrade" "/i ""$rcMsi""" -ExpectDowngradeBlock
     }
     Test-MoneyFlowInstalledFiles
@@ -123,10 +132,10 @@ finally {
     try {
         if($engine.ProductState($product) -eq 5) { Invoke-MoneyFlowMsi "Uninstall" "/x $product" }
     } finally {
-        # An interrupted upgrade can roll back to RC2. Both product codes
+        # An interrupted upgrade can roll back to the prior MSI. Both product codes
         # were verified absent before this test created its temporary install.
-        if ($UpgradeFromRC2 -and $engine.ProductState($rcProduct) -eq 5) {
-            Invoke-MoneyFlowMsi "UninstallRC2" "/x $rcProduct"
+        if ($upgradeTest -and $engine.ProductState($rcProduct) -eq 5) {
+            Invoke-MoneyFlowMsi "UninstallPrior" "/x $rcProduct"
         }
     }
 }

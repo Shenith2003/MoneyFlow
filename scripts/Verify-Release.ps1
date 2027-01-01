@@ -17,7 +17,13 @@ if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $exe).VersionInfo.ProductVers
 $changes=& git -C $root status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw "Release verification requires a clean checkout." }
 $checks=Get-Content -LiteralPath (Join-Path $artifacts "SHA256SUMS.txt")
-if ($checks.Count -ne (3+[int]$SelfSigned.IsPresent)) { throw "Invalid digest file or incorrect signing mode." }
+if ($checks.Count -ne (3+2*[int]$SelfSigned.IsPresent)) { throw "Invalid digest file or incorrect signing mode." }
+if ($SelfSigned) {
+    $feedHash=Get-MoneyFlowFileDigest (Join-Path $artifacts "MoneyFlow-update.txt")
+    if ($checks -notcontains ($feedHash+"  MoneyFlow-update.txt")) { throw "Update file mismatch." }
+    & pwsh.exe -NoProfile -File "$PSScriptRoot/Test-Update.ps1"
+    if ($LASTEXITCODE -ne 0) { throw "The application update checks failed." }
+}
 if ($SelfSigned -and $checks -notcontains ($moneyFlowLocalHash+"  MoneyFlow-Signer.cer")) {
     throw "Missing or incorrect signer digest."
 }

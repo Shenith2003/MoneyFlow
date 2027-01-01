@@ -56,12 +56,43 @@ public partial class MainWindow : Window
         content.Content=Body; main.Children.Add(content); Content=main;
         SizeChanged+=(_,_)=>ApplyWorkspaceSpacing(ActualWidth);
         PreviewKeyDown+=(_,e)=>{
+            if(Keyboard.Modifiers==ModifierKeys.None && (e.Key==Key.F11 || fullScreen && e.Key==Key.Escape))
+            {
+                e.Handled=true;
+                if(!e.IsRepeat) ToggleFullScreen();
+                return;
+            }
             if(Keyboard.Modifiers!=ModifierKeys.Control || Db.Profiles().Count==0) return;
             if(Private && e.Key is not (Key.H or Key.L))return;
             Action? act=e.Key switch {Key.N=>QuickAdd, Key.T=>()=>Transfer(), Key.F=>()=>Go("Transactions"), Key.H=>HideAmounts,
                 Key.L when HasLock=>LockSession, _=>null};
             if(act!=null){ e.Handled=true; Safe(act); }
         };
+    }
+    bool fullScreen;
+    WindowState previousWindowState;
+    WindowStyle previousStyle;
+    ResizeMode previousResize;
+    void ToggleFullScreen()
+    {
+        if (!fullScreen)
+        {
+            previousWindowState=WindowState;
+            previousStyle=WindowStyle;
+            previousResize=ResizeMode;
+            WindowState=WindowState.Normal;
+            WindowStyle=WindowStyle.None;
+            ResizeMode=ResizeMode.NoResize;
+            WindowState=WindowState.Maximized;
+        }
+        else
+        {
+            WindowState=WindowState.Normal;
+            WindowStyle=previousStyle;
+            ResizeMode=previousResize;
+            WindowState=previousWindowState;
+        }
+        fullScreen=!fullScreen;
     }
     void ApplyWorkspaceSpacing(double width)
     {
@@ -80,6 +111,7 @@ public partial class MainWindow : Window
                 if(Db.Profiles().Count==0) Welcome(); else Refresh();
                 WatchSystem();
                 if(!demo) StartReminders();
+                if(UpdateChecksEnabled) CheckUpdates(startup:true);
             });
         };
         return true;

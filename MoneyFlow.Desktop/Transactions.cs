@@ -129,6 +129,8 @@ public partial class MainWindow
     {
         var all=data.Accounts.ToDictionary(a=>a.Id);
         var history=data.History.Where(vm.Scope.Matches).Where(j=>!transfers||j.Data.Kind.IsTransfer()).ToList();
+        var deleted=Db.DeletedEntryIds();
+        var showDeleted=Check(Tr("Show deleted entries and their offsets","මකා දැමූ ගනුදෙනු හා ඒවායේ ප්‍රතිසටහන් පෙන්වන්න"),false);
         var search=Box(searchText);search.ToolTip=Tr("Search payees, notes, categories, accounts, references and tags","ගෙවීම් ලබන්නා, සටහන්, කාණ්ඩ, ගිණුම්, යොමු සහ ටැග් සොයන්න");
         var types=LocalPick(new[]{"All types"}.Concat(history.Select(j=>PlanActivity(j.Data.Kind)).Distinct()).ToArray(),typeFilter);
         var sort=LocalPick(new[]{"Newest","Oldest","Largest"},sortOrder);
@@ -151,12 +153,14 @@ public partial class MainWindow
             }
         }
         RecoveryList(transfers);
+        if(history.Any(j=>deleted.Contains(j.Id))) Add(showDeleted);
         var area=Stack();
         void Filter()
         {
             searchText=search.Text;typeFilter=types.SelectedItem?.ToString()??"All types";sortOrder=sort.SelectedItem?.ToString()??"Newest";
             area.Children.Clear();
-            var rows=history.Where(j=>typeFilter=="All types"||PlanActivity(j.Data.Kind)==typeFilter).Where(j=>{
+            var rows=history.Where(j=>showDeleted.IsChecked==true||!deleted.Contains(j.Id))
+                .Where(j=>typeFilter=="All types"||PlanActivity(j.Data.Kind)==typeFilter).Where(j=>{
                 var p=j.Data;
                 var hay=$"{j.Id} {p.Description} {p.Party} {p.Category} {p.Reference} {p.Tags} {p.Notes} {p.Method} {p.Status} {string.Join(' ',j.Entries.Select(e=>e.Category+" "+(e.AccountId is long id?all[id].Name:"")))}";
                 return hay.Contains(searchText,StringComparison.CurrentCultureIgnoreCase);
@@ -173,6 +177,7 @@ public partial class MainWindow
             }
         }
         search.TextChanged+=(_,_)=>{listPage=0;Safe(Filter);};sort.SelectionChanged+=(_,_)=>Safe(Filter);types.SelectionChanged+=(_,_)=>Safe(Filter);
+        showDeleted.Click+=(_,_)=>{listPage=0;Safe(Filter);};
         Filter();
         Add(Columns([1,0,0],Field(Tr("Search transactions","ගනුදෙනු සොයන්න"),search),Field("Type",types),Field("Order",sort)),area);
     }
@@ -189,6 +194,19 @@ public partial class MainWindow
         var b=Btn("",()=>JournalDetail(j,all));b.Padding=new Thickness(3,6,3,6);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.BorderBrush=Brushes.Transparent;
         b.Content=Columns([0,1,0],glyph,details,Txt((neutral||Private?"":change>0?"+ ":"− ")+Money(Math.Abs(change),Currency),14,neutral?Ink:color,FontWeights.SemiBold));
         var menu=new ContextMenu();var detail=new MenuItem{Header=Tr("View journal & actions","ගනුදෙනුව හා ක්‍රියා බලන්න")};detail.Click+=(_,_)=>Safe(()=>JournalDetail(j,all));menu.Items.Add(detail);b.ContextMenu=menu;
+        if(!j.Reversed && Ledger.CanRemove(p))
+        {
+            var caption=Tr("Delete transaction","ගනුදෙනුව මකන්න")+" #"+j.Id;
+            var remove=new MenuItem{Header=caption};
+            remove.Click+=(_,_)=>Safe(()=>RemoveEntry(j));
+            menu.Items.Add(remove);
+            if(vm.Page is "Transactions" or "Transfers")
+            {
+                var trash=GlyphButton("\uE74D",caption,()=>RemoveEntry(j));
+                trash.Foreground=Bad;
+                return Columns([1,0],b,trash);
+            }
+        }
         return b;
     }
     void JournalDetail(Journal j,Dictionary<long,Account> all)
@@ -211,7 +229,7 @@ public partial class MainWindow
             if(p.Kind==Kind.Pending&&!j.Completed)Act("Complete",()=>{if(Confirm("Release the in-transit funds to their destination?")){Db.Complete(j.Id,DateTime.Now);Refresh();}});
             if(p.Kind is Kind.Expense or Kind.CardPurchase or Kind.Split)Act("Refund",()=>EditTransaction(new(Kind.Refund,p.AccountId,p.Amount,DateTime.Now,OriginalId:j.Id)));
             if(!p.Kind.IsTransfer()&&p.Kind!=Kind.Opening&&p.Plan=="")Act("Correct",()=>EntryForm(p,j.Id));
-            if(Ledger.CanRemove(p))Act(Tr("Remove","ඉවත් කරන්න"),()=>RemoveEntry(j.Id));
+            if(Ledger.CanRemove(p))Act(Tr("Delete transaction","ගනුදෙනුව මකන්න"),()=>RemoveEntry(j));
             Act("Reverse",()=>{
                 var reason=Box();var day=Day();
                 if(Dialog(Local("Reverse")+$" #{j.Id}",Stack(Field("Reason",reason),Field("Effective date",day)),()=>{
