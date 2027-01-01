@@ -1,6 +1,10 @@
 [CmdletBinding()]
-param([string]$SigningThumbprint,[string]$TimestampUrl)
+param([string]$SigningThumbprint,[string]$TimestampUrl,[switch]$SelfSigned)
 $ErrorActionPreference="Stop"
+. "$PSScriptRoot/Signing.ps1"
+if ($SelfSigned -and ($PSBoundParameters.ContainsKey("SigningThumbprint") -or $PSBoundParameters.ContainsKey("TimestampUrl"))) {
+    throw "Choose one signing mode."
+}
 if (($PSBoundParameters.ContainsKey("SigningThumbprint") -or $PSBoundParameters.ContainsKey("TimestampUrl")) -and
     ($SigningThumbprint -notmatch '^[0-9a-fA-F]{40}$' -or $TimestampUrl -notmatch '^https?://')) {
     throw "Supply a signing certificate thumbprint and timestamp service URL."
@@ -17,12 +21,9 @@ try {
     $exe=Join-Path $stage "MoneyFlow.exe"
     $extras=Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.FullName -ne $exe }
     if ($extras) { throw "Unexpected files in self-contained publish. Review before archiving." }
-    if ($SigningThumbprint) {
-        & signtool.exe sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
-        if ($LASTEXITCODE -ne 0) { throw "Code signing failed." }
-        & signtool.exe verify /pa $exe
-        if ($LASTEXITCODE -ne 0) { throw "Signature verification failed." }
-    } else { Write-Warning "Unsigned release candidate." }
+    if ($SelfSigned -or $SigningThumbprint) {
+        Set-MoneyFlowSignature -File $exe -Thumbprint $SigningThumbprint -Timestamp $TimestampUrl -LocalSigner:$SelfSigned
+    } else { Write-Warning "Unsigned developer build." }
     & "$PSScriptRoot/Smoke.ps1" -Executable $exe
     Copy-Item -LiteralPath docs -Destination $stage -Recurse
     Copy-Item -LiteralPath README.md,DEVELOPMENT_STATUS.md,CHANGELOG.md,ARCHITECTURE.md,THIRD_PARTY_NOTICES.md -Destination $stage
@@ -36,7 +37,5 @@ try {
     Rename-Item -LiteralPath $stage -NewName $name
     Write-Output $out
     & "$PSScriptRoot/Archive.ps1"
-    if ($SigningThumbprint) {
-        & "$PSScriptRoot/Installer.ps1" -SigningThumbprint $SigningThumbprint -TimestampUrl $TimestampUrl
-    } else { & "$PSScriptRoot/Installer.ps1" }
+    & "$PSScriptRoot/Installer.ps1" @PSBoundParameters
 } finally { Pop-Location }

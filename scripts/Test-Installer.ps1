@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Installer, [string]$SourceDirectory, [switch]$SkipSmoke)
+param([string]$Installer, [string]$SourceDirectory, [switch]$SkipSmoke, [switch]$UpgradeFromRC2)
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
 $version=([xml](Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
@@ -10,66 +10,129 @@ $msi=(Resolve-Path -LiteralPath $Installer).Path
 $source=(Resolve-Path -LiteralPath $SourceDirectory).Path
 $artifacts=(Resolve-Path -LiteralPath (Join-Path $root 'artifacts')).Path
 if (!$msi.StartsWith($artifacts+'\',[StringComparison]::OrdinalIgnoreCase)) { throw "Use a local MoneyFlow build in artifacts." }
-$product="{77A69D7E-FE4D-424A-A270-9EFE9969B078}"
+$product="{1E722A7C-EFB3-402C-B26D-445DE77F7C59}"
+$rcProduct="{77A69D7E-FE4D-424A-A270-9EFE9969B078}"
+$rcMsi=Join-Path $artifacts "MoneyFlow-1.1.0-rc.2-win-x64.msi"
+$rcDigest="b2fc553e00416f91536de38b6387a04b748822a11272de0d411cf59cfbe7e284"
 $upgrade="{FE8BB45C-E93D-4875-B2B3-E0A280FF0205}"
 $menu=Join-Path ([Environment]::GetFolderPath("Programs")) "MoneyFlow.lnk"
+$registration='HKCU:\Software\MoneyFlow\Installer'
+$defaultTarget=Join-Path $env:LOCALAPPDATA "MoneyFlow Desktop"
 $engine=New-Object -ComObject WindowsInstaller.Installer
 $existing=$engine.RelatedProducts($upgrade)
-if ($existing.Count -gt 0 -or $engine.ProductState($product) -ne -1 -or (Test-Path -LiteralPath $menu) -or
-    (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA "MoneyFlow Desktop")) -or
-    (Test-Path -LiteralPath 'HKCU:\Software\MoneyFlow\Installer')) { throw "Run in a test profile without a prior MoneyFlow installation." }
-function Read-MoneyFlowMsiMetadata {
-    $database=$engine.OpenDatabase($msi,0)
+if ($existing.Count -gt 0 -or $engine.ProductState($product) -ne -1 -or $engine.ProductState($rcProduct) -ne -1 -or
+    (Test-Path -LiteralPath $menu) -or (Test-Path -LiteralPath $defaultTarget) -or
+    (Test-Path -LiteralPath $registration)) { throw "Run in a test profile without a prior MoneyFlow installation." }
+function Get-MoneyFlowHash([string]$Path) {
+    $inputStream=[IO.File]::OpenRead($Path)
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($inputStream)).Replace("-","") }
+    finally { $inputStream.Dispose(); $sha.Dispose() }
+}
+function Test-MoneyFlowRC2Digest {
+    if (!(Test-Path -LiteralPath $rcMsi -PathType Leaf) -or
+        ((Get-Item -LiteralPath $rcMsi).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (Get-MoneyFlowHash $rcMsi) -ne $rcDigest) {
+        throw "Expected the original RC2 MSI in artifacts with SHA-256 $rcDigest."
+    }
+}
+function Test-MoneyFlowMsiMetadata([string]$Package,[string]$Code,[string]$ExpectedVersion) {
+    $database=$engine.OpenDatabase($Package,0)
     $query=$database.OpenView("SELECT * FROM Property")
     $query.Execute()
     $metadata=@{}
     while($record=$query.Fetch()) { $metadata[$record.StringData(1)]=$record.StringData(2) }
     $query.Close()
-    return $metadata
+    if($metadata.ProductCode -ne $Code -or $metadata.UpgradeCode -ne $upgrade -or $metadata.ProductName -ne "MoneyFlow" -or
+        $metadata.ProductVersion -ne $ExpectedVersion -or $metadata.ALLUSERS) {
+        throw "Unexpected installer identity, version or scope in $Package."
+    }
 }
-$metadata=Read-MoneyFlowMsiMetadata
-if($metadata.ProductCode -ne $product -or $metadata.UpgradeCode -ne $upgrade -or $metadata.ProductName -ne "MoneyFlow" -or $metadata.ALLUSERS) {
-    throw "Unexpected installer identity or scope."
+Test-MoneyFlowMsiMetadata $msi $product "1.1.1"
+if ($UpgradeFromRC2) {
+    Test-MoneyFlowRC2Digest
+    Test-MoneyFlowMsiMetadata $rcMsi $rcProduct "1.1.0"
 }
 $session=Join-Path $artifacts ("install-check-"+[guid]::NewGuid().ToString("N"))
 $target=Join-Path $session "Program Files"
 New-Item -ItemType Directory -Path $session | Out-Null
-function Invoke-MoneyFlowMsi([string]$Operation,[string]$Options) {
+function Invoke-MoneyFlowMsi([string]$Operation,[string]$Options,[switch]$ExpectDowngradeBlock) {
     $log=Join-Path $session "$Operation.log"
     $proc=Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList "$Options /qn /norestart /l*v ""$log""" -WindowStyle Hidden -Wait -PassThru
+    if ($ExpectDowngradeBlock) {
+        # Error 1603 alone could also mean an unrelated failure. Require RC2's
+        # launch condition message and then re-check the active installation.
+        if ($proc.ExitCode -ne 1603 -or
+            !(Select-String -LiteralPath $log -SimpleMatch "A newer MoneyFlow is already installed." -Quiet)) {
+            throw "RC2 downgrade block was not confirmed ($($proc.ExitCode)). Review $log"
+        }
+        Write-Output "RC2 rejected the downgrade because the newer release is installed."
+        return
+    }
     if ($proc.ExitCode -ne 0) { throw "$Operation failed ($($proc.ExitCode)). Review $log" }
     Write-Output "$Operation completed."
 }
-function Get-MoneyFlowHash([string]$Path) {
-    $inputStream=[IO.File]::OpenRead($Path)
-    $sha=[Security.Cryptography.SHA256]::Create()
-    try { return [BitConverter]::ToString($sha.ComputeHash($inputStream)) } finally { $inputStream.Dispose(); $sha.Dispose() }
+function Test-MoneyFlowRegistration([string]$Active,[string]$Absent) {
+    $installed=Get-ItemProperty -LiteralPath $registration
+    if ($engine.ProductState($Active) -ne 5 -or $engine.ProductState($Absent) -ne -1 -or
+        $engine.RelatedProducts($upgrade).Count -ne 1 -or $installed.Launcher -ne $Active -or
+        $installed.Directory.TrimEnd('\') -ne $target -or (Test-Path -LiteralPath $defaultTarget) -or
+        !(Test-Path -LiteralPath (Join-Path $target "MoneyFlow.exe") -PathType Leaf)) {
+        throw "Unexpected product registration or installation folder for $Active."
+    }
+    if((New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath -ne (Join-Path $target "MoneyFlow.exe")) {
+        throw "Start menu shortcut failed."
+    }
 }
 function Test-MoneyFlowInstalledFiles {
+    Test-MoneyFlowRegistration $product $rcProduct
+    if ([IO.File]::ReadAllText($sentinel) -ne "retain") { throw "An unrelated user file changed." }
     $manifest=@(Get-ChildItem -LiteralPath $source -Recurse -File)
     if($manifest.Count -ne 17) { throw "Unexpected distribution manifest." }
     foreach($entry in $manifest) {
         $path=Join-Path $target $entry.FullName.Substring($source.Length+1)
         if((Get-MoneyFlowHash $path) -ne (Get-MoneyFlowHash $entry.FullName)) { throw "Installed file mismatch $path" }
     }
-    if((New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath -ne (Join-Path $target "MoneyFlow.exe")) { throw "Start menu shortcut failed." }
-    Write-Output "All $($manifest.Count) installed files and the Start menu shortcut verified."
+    Write-Output "All $($manifest.Count) installed files, registration, custom location, user file and Start menu shortcut verified."
 }
 $sentinel=Join-Path $target "User-created-test-note.txt"
 try {
-    Invoke-MoneyFlowMsi "Install" "/i ""$msi"" INSTALLFOLDER=""$target"""
-    Test-MoneyFlowInstalledFiles
+    if ($UpgradeFromRC2) {
+        Invoke-MoneyFlowMsi "InstallRC2" "/i ""$rcMsi"" INSTALLFOLDER=""$target"""
+        Test-MoneyFlowRegistration $rcProduct $product
+    } else {
+        Invoke-MoneyFlowMsi "Install" "/i ""$msi"" INSTALLFOLDER=""$target"""
+        Test-MoneyFlowRegistration $product $rcProduct
+    }
     [IO.File]::WriteAllText($sentinel,"retain")
+    if ($UpgradeFromRC2) {
+        # The upgrade must discover RC2's custom location from its registry entry.
+        Invoke-MoneyFlowMsi "Upgrade" "/i ""$msi"""
+        Test-MoneyFlowInstalledFiles
+        Test-MoneyFlowRC2Digest
+        Invoke-MoneyFlowMsi "Downgrade" "/i ""$rcMsi""" -ExpectDowngradeBlock
+    }
+    Test-MoneyFlowInstalledFiles
     Remove-Item -LiteralPath (Join-Path $target "docs\UserGuide.md")
     Invoke-MoneyFlowMsi "Repair" "/fa ""$msi"""
     Test-MoneyFlowInstalledFiles
     if (!$SkipSmoke) { & "$PSScriptRoot/Smoke.ps1" -Executable (Join-Path $target "MoneyFlow.exe") }
 }
 finally {
-    if($engine.ProductState($product) -eq 5) { Invoke-MoneyFlowMsi "Uninstall" "/x $product" }
+    try {
+        if($engine.ProductState($product) -eq 5) { Invoke-MoneyFlowMsi "Uninstall" "/x $product" }
+    } finally {
+        # An interrupted upgrade can roll back to RC2. Both product codes
+        # were verified absent before this test created its temporary install.
+        if ($UpgradeFromRC2 -and $engine.ProductState($rcProduct) -eq 5) {
+            Invoke-MoneyFlowMsi "UninstallRC2" "/x $rcProduct"
+        }
+    }
 }
-if((Test-Path -LiteralPath $menu) -or (Test-Path -LiteralPath "HKCU:\Software\MoneyFlow\Installer") -or
-   $engine.ProductState($product) -ne -1 -or @(Get-ChildItem -LiteralPath $target -Recurse -File).Count -ne 1 -or
+if((Test-Path -LiteralPath $menu) -or (Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $defaultTarget) -or
+   $engine.ProductState($product) -ne -1 -or $engine.ProductState($rcProduct) -ne -1 -or
+   $engine.RelatedProducts($upgrade).Count -ne 0 -or @(Get-ChildItem -LiteralPath $target -Recurse -File -Force).Count -ne 1 -or
    [IO.File]::ReadAllText($sentinel) -ne "retain") { throw "Uninstall or preservation of unrelated data failed." }
 Remove-Item -LiteralPath $sentinel
+if (!(Get-ChildItem -LiteralPath $target -Force)) { [IO.Directory]::Delete($target) }
 Write-Output "Uninstall removed only the installed files, shortcut and registration. No live ledger was opened."

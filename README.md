@@ -1,10 +1,10 @@
 # MoneyFlow
 
-MoneyFlow 1.1.0 RC2 is an offline Windows x64 finance application built with .NET 10, WPF and SQLite. Double-entry accounting powers personal and business profiles, physical savings, account transfers, reconciliation, planning and reports.
+MoneyFlow 1.1.1 is an offline Windows x64 finance application built with .NET 10, WPF and SQLite. Double-entry accounting powers personal and business profiles, physical savings, account transfers, reconciliation, planning and reports.
 
 ## Windows setup
 
-Get the [Windows x64 release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.1.0-rc.2). Verify the MSI against `SHA256SUMS.txt`, then run the installer and open **MoneyFlow** from Start. A portable ZIP is also available. This release candidate is unsigned. The [installation guide](docs/Installation.md) covers testing, upgrades, repair and removal.
+Get the [Windows x64 release](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.1.1). Verify the MSI against `SHA256SUMS.txt`, then run the installer and open **MoneyFlow** from Start. A portable ZIP is also available. The installer and executable carry timestamped self-signed signatures. Windows may show **Unknown publisher**. Check the release source and hashes, and leave the Windows trust store unchanged. The [installation guide](docs/Installation.md) covers testing, upgrades, repair and removal.
 
 ## Run from source
 
@@ -19,7 +19,7 @@ dotnet run --project MoneyFlow.Desktop -c Release --no-build
 
 For a temporary workspace containing only fictional records, add `-- --demo` to the last command. A normal first launch opens onboarding with an empty ledger.
 
-Read [development status](DEVELOPMENT_STATUS.md), [accounting rules](docs/Ledger.md), [planning](docs/Planning.md), [import and export](docs/Imports.md), and [backup and recovery](docs/Backup.md) before using this release candidate. The encrypted live database is tied to the Windows user. **Create and verify a portable backup** before moving computers or changing profiles. Existing preview databases require a one-time upgrade. No independent accounting or security certification is implied.
+Read [development status](DEVELOPMENT_STATUS.md), [accounting rules](docs/Ledger.md), [planning](docs/Planning.md), [import and export](docs/Imports.md), and [backup and recovery](docs/Backup.md) before using this release. The encrypted live database is tied to the Windows user. **Create and verify a portable backup** before moving computers or changing profiles. Existing preview databases require a one-time upgrade. No independent accounting or security certification is implied.
 
 ## Start here
 

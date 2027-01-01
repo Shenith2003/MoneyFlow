@@ -1,9 +1,13 @@
 [CmdletBinding()]
-param([string]$SigningThumbprint,[string]$TimestampUrl)
+param([string]$SigningThumbprint,[string]$TimestampUrl,[switch]$SelfSigned)
 $ErrorActionPreference="Stop"
+. "$PSScriptRoot/Signing.ps1"
+if ($SelfSigned -and ($PSBoundParameters.ContainsKey("SigningThumbprint") -or $PSBoundParameters.ContainsKey("TimestampUrl"))) {
+    throw "Choose one signing mode."
+}
 $root=Split-Path $PSScriptRoot -Parent
 $version=([xml](Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
-if ($version -ne "1.1.0-rc.2") { throw "Set a unique product code and increasing Windows Installer version before packaging a new release." }
+if ($version -ne "1.1.1") { throw "Set a unique product code and increasing Windows Installer version before packaging a new release." }
 $name="MoneyFlow-$version-win-x64"
 $folder=Join-Path $root "artifacts/$name"
 $tools=Join-Path $root "artifacts/installer-tools"
@@ -13,12 +17,6 @@ $ui=Join-Path $tools ".wix/extensions/WixToolset.UI.wixext/5.0.2/wixext5/WixTool
 $wix=Join-Path $tools 'wix.exe'
 $kit=Join-Path $tools '.store/wix/5.0.2/wix/5.0.2'
 $icon=Join-Path $root "MoneyFlow.Desktop/MoneyFlow.ico"
-function Get-MoneyFlowFileDigest([string]$File) {
-    $sha=[Security.Cryptography.SHA256]::Create()
-    $handle=[IO.File]::OpenRead($File)
-    try { return [BitConverter]::ToString($sha.ComputeHash($handle)).Replace("-","") }
-    finally { $handle.Dispose(); $sha.Dispose() }
-}
 if (($PSBoundParameters.ContainsKey("SigningThumbprint") -or $PSBoundParameters.ContainsKey("TimestampUrl")) -and
     ($SigningThumbprint -notmatch '^[0-9a-fA-F]{40}$' -or $TimestampUrl -notmatch '^https?://')) {
     throw "Supply both a trusted certificate thumbprint and timestamp service URL."
@@ -46,18 +44,16 @@ if ((Get-MoneyFlowFileDigest $ui) -ne '5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E7
     throw "Unexpected WiX UI extension."
 }
 $stage=Join-Path $tools ("build-"+[guid]::NewGuid().ToString('N')+".msi")
-& $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=1.1.0 RC2" -d "ProductCode=77A69D7E-FE4D-424A-A270-9EFE9969B078" -d "ProductVersion=1.1.0" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
+& $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=$version" -d "ProductCode=1E722A7C-EFB3-402C-B26D-445DE77F7C59" -d "ProductVersion=$version" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
 if ($LASTEXITCODE -ne 0) { throw "Windows Installer build or validation failed." }
-if ($SigningThumbprint) {
-    & signtool.exe verify /pa $exe
-    if ($LASTEXITCODE -ne 0) { throw "The packaged application must be signed." }
-    & signtool.exe sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $stage
-    if ($LASTEXITCODE -ne 0) { throw "Installer signing failed." }
-    & signtool.exe verify /pa $stage
-    if ($LASTEXITCODE -ne 0) { throw "Installer signature verification failed." }
+if ($SelfSigned -or $SigningThumbprint) {
+    Assert-MoneyFlowSignature -File $exe -LocalSigner:$SelfSigned
+    Set-MoneyFlowSignature -File $stage -Thumbprint $SigningThumbprint -Timestamp $TimestampUrl -LocalSigner:$SelfSigned
 } else { Write-Warning "Unsigned installer." }
 Move-Item -LiteralPath $stage -Destination $msi -Force
-$digests=foreach($file in @($msi,"$folder.zip",$exe)) {
+$files=@($msi,"$folder.zip",$exe)
+if ($SelfSigned) { $files+=$moneyFlowCertificate }
+$digests=foreach($file in $files) {
     $line=(Get-MoneyFlowFileDigest $file)+"  "+[IO.Path]::GetFileName($file)
     if ($file -eq $msi) { $line | Set-Content -LiteralPath "$msi.sha256" -Encoding ASCII }
     $line

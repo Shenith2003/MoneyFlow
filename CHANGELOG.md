@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 • Windows x64
+
+- Added timestamped self-signed signatures for the installer and application. Verification checks the public certificate fingerprint and the timestamp separately. Windows can still display an unknown publisher warning.
+- Bumped the numeric Windows Installer version above RC2 and added upgrade, downgrade protection and location preservation checks.
+- Improved navigation on small displays, added localized accessibility names and checked both languages at 125% and 150% logical scaling.
+- Expanded lock, Windows Hello, process interruption, receipt recovery and virtual printing checks.
+
 ## 1.1.0-rc.2 • Windows Installer
 
 - Added per-user MSI setup, a Start menu shortcut, repair, uninstall and a script to verify the installed package and scan release assets.

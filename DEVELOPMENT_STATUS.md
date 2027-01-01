@@ -1,6 +1,10 @@
 # Development status
 
-## Windows release validation
+## MoneyFlow 1.1.1 for Windows x64
+
+- The release uses a self-signed certificate. Signing checks require the pinned public certificate and an independently verified timestamp. Windows can still display an unknown publisher warning. See [installer verification](docs/Installation.md).
+- The Windows installer uses a higher numeric version than RC2. The release checks cover a fresh installation and an optional RC2 upgrade test including downgrade protection, file comparison and cleanup.
+- Microsoft Print to PDF produced a readable two-page synthetic statement. Both pages were rendered and checked for content. This test exercises the driver separately from the app's interactive print dialog.
 
 - Added ten lock and consent checks for a total of 169 passing automated tests with no skips. A separate interactive Windows Hello check using the application broker returned Verified on Windows 11 build 26300. The check did not open a financial workspace.
 - Two isolated process interruption runs with `scripts/Test-InterruptedWrite.ps1` verified rollback, preservation of committed records and receipts, retry handling and recovery from archives. These runs do not simulate physical power loss.
@@ -14,7 +18,7 @@
 - Added MSI setup and checks for repair, uninstall, file integrity and Start menu registration. Testing identified an incorrect Windows build check and a missing repair path. Both were corrected and the installer lifecycle passed on Windows 11.
 - All ten runtime and provider packages passed NuGet signature checks. After review of two CA2100 findings, the ledger and archive checks require constant query text and bind data separately. CA2100 is locally suppressed at the three reviewed command assignments. A nonconstant call failed compilation under CA1857. Only embedded, allowlisted migrations can supply scripts.
 
-The release candidate is ready for evaluation with isolated records. Production acceptance is pending. The program opens an empty workspace by default. Use `MoneyFlow.exe --demo` to try fictional records in a separate temporary folder.
+The stable release targets Windows x64. Review the validation limits below before using real records. The program opens an empty workspace by default. Use `MoneyFlow.exe --demo` to try fictional records in a separate temporary folder.
 
 ### Completed
 
@@ -33,11 +37,11 @@ The release candidate is ready for evaluation with isolated records. Production 
 - NuGet reported no known vulnerable direct or transitive packages from the configured source. The [distribution notices](THIRD_PARTY_NOTICES.md) identify shipped dependencies. Restore previously retained a stale provider and the app refused to open. The build now forces dependency resolution and requires a fresh smoke result.
 - Visual checks covered both themes, a narrow layout and selected forms. The desktop smoke check passed 136 logical layouts across two languages, 125% and 150% scaling, 1366×768 and 1920×1080, including keyboard and accessible-name checks on primary controls. This simulates sizing without changing Windows display settings. The sample two-page PDF was inspected for Sinhala text, page breaks and row coverage.
 
-### Production acceptance still required
+### Remaining field validation
 
 1. Test on clean Windows 10 and Windows 11 systems, different display scales, regional settings, accessibility tools and provisioned [Windows Hello](docs/WindowsHello.md) hardware. Test Windows Hello enrollment and fallback under different device policies.
-2. Exercise printer drivers, notification delivery, alternate backup drives and interruption during real device removal or power loss. Verify representative bank files and independently reconcile statements and reports with an accountant.
-3. Obtain independent security and recovery review. This evaluation binary is unsigned. The packaging script supports a trusted signing certificate and timestamp server. No code-signing certificate was available in this environment.
+2. Exercise physical printers, notification delivery, alternate backup drives and interruption during real device removal or power loss. Verify representative bank files and independently reconcile statements and reports with an accountant.
+3. Obtain independent security and recovery review. For publicly trusted publisher identification, sign a future release using an externally validated code-signing identity.
 
 ### Known limits
 

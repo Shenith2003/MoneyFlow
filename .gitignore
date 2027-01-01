@@ -15,6 +15,9 @@ security.dat.*.new
 *.dpapi
 *.snapshot*
 *.pfx
+*.p12
+*.key
+*.cer
 *.pem
 .env*
 *.log

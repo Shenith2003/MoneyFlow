@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param()
+param([switch]$SelfSigned)
+. "$PSScriptRoot/Signing.ps1"
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
 $version=([xml](Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
@@ -16,7 +17,12 @@ if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $exe).VersionInfo.ProductVers
 $changes=& git -C $root status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw "Release verification requires a clean checkout." }
 $checks=Get-Content -LiteralPath (Join-Path $artifacts "SHA256SUMS.txt")
-if($checks.Count -ne 3) { throw "Invalid digest file." }
+if ($checks.Count -ne (3+[int]$SelfSigned.IsPresent)) { throw "Invalid digest file or incorrect signing mode." }
+if ($SelfSigned -and $checks -notcontains ($moneyFlowLocalHash+"  MoneyFlow-Signer.cer")) {
+    throw "Missing or incorrect signer digest."
+}
+Assert-MoneyFlowSignature -File $exe -LocalSigner:$SelfSigned
+Assert-MoneyFlowSignature -File $msi -LocalSigner:$SelfSigned
 $scan=Join-Path $artifacts ("audit-"+[guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $scan | Out-Null
 function Get-MoneyFlowStreamHash([IO.Stream]$Stream) {
