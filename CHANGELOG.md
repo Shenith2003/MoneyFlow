@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-rc.1 • Windows x64
+
+- Encrypted the live workspace and added a verified backup before upgrading existing databases. Added archive version 2, legacy import, startup lock checks, idle protection and optional Windows Hello.
+- Added embedded receipts, recoverable journal removal, subcategories, parent filters, recurrence projections and atomic preference updates.
+- Added direct PDF export, optional offline Windows OCR, English and Sinhala workflow labels, system appearance refresh and privacy mode that hides the whole workspace.
+- Fixed filtered amounts for exchange, split and fee entries, physical savings totals after cancellations, matching of combined fee debits and recovery in historical registers.
+- Moved primary period reads off the UI thread. Added signed packaging support, dependency notices, bilingual smoke checks and packaging validation.
+
 ## 1.0.0 • Windows preview
 
 - Introduced an offline WPF desktop application with English and Sinhala interface text, system, light and dark appearance, onboarding and isolated sample workspaces.

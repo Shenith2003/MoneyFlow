@@ -2,7 +2,7 @@
 param()
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
-$name="MoneyFlow-1.0.0-win-x64"
+$name="MoneyFlow-1.1.0-rc.1-win-x64"
 $out=Join-Path $root "artifacts/$name"
 $zip=Join-Path $root "artifacts/$name.zip"
 Add-Type -AssemblyName System.IO.Compression
@@ -17,8 +17,8 @@ function Read-MoneyFlowDigest([System.IO.Stream]$Stream) {
 
 # Allow only the published program, user-facing documentation and schema references.
 $allowed=@("MoneyFlow.exe","README.md","ARCHITECTURE.md","CHANGELOG.md","DEVELOPMENT_STATUS.md",
-    "docs/Backup.md","docs/Imports.md","docs/Installation.md","docs/Ledger.md","docs/Planning.md","docs/UserGuide.md",
-    "MoneyFlow.Infrastructure/Migrations/001Ledger.sql","MoneyFlow.Infrastructure/Migrations/002Profiles.sql","MoneyFlow.Infrastructure/Plans.cs")
+    "docs/WindowsHello.md","THIRD_PARTY_NOTICES.md","docs/Backup.md","docs/Imports.md","docs/Installation.md","docs/Ledger.md","docs/Planning.md","docs/UserGuide.md",
+    "MoneyFlow.Infrastructure/Migrations/001Ledger.sql","MoneyFlow.Infrastructure/Migrations/002Profiles.sql","MoneyFlow.Infrastructure/Migrations/003JournalTools.sql","MoneyFlow.Infrastructure/Plans.cs")
 foreach ($entry in $allowed) {
     if (!(Test-Path -LiteralPath (Join-Path $out $entry) -PathType Leaf)) { throw "Missing file $entry" }
 }

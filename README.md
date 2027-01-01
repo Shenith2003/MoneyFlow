@@ -1,6 +1,6 @@
 # MoneyFlow
 
-An offline Windows x64 finance application built with .NET 10, WPF and SQLite. Double-entry accounting powers personal and business profiles, physical savings, account transfers, reconciliation, planning and reports.
+MoneyFlow 1.1.0 RC1 is an offline Windows x64 finance application built with .NET 10, WPF and SQLite. Double-entry accounting powers personal and business profiles, physical savings, account transfers, reconciliation, planning and reports.
 
 ## Run from source
 
@@ -15,13 +15,15 @@ dotnet run --project MoneyFlow.Desktop -c Release --no-build
 
 For a temporary workspace containing only fictional records, add `-- --demo` to the last command. A normal first launch opens onboarding with an empty ledger.
 
-Read [development status](DEVELOPMENT_STATUS.md), [accounting rules](docs/Ledger.md), [planning](docs/Planning.md), [import and export](docs/Imports.md), and [backup and recovery](docs/Backup.md) before relying on this preview. The live SQLite database is unencrypted. Protect the Windows account and use encrypted storage. No independent production or security certification is implied.
+Read [development status](DEVELOPMENT_STATUS.md), [accounting rules](docs/Ledger.md), [planning](docs/Planning.md), [import and export](docs/Imports.md), and [backup and recovery](docs/Backup.md) before using this release candidate. The encrypted live database is tied to the Windows user. **Create and verify a portable backup** before moving computers or changing profiles. Existing preview databases require a one-time upgrade. No independent accounting or security certification is implied.
 
 ## Start here
 
 - [Installation and portable builds](docs/Installation.md)
 - [User guide and Sinhala introduction](docs/UserGuide.md)
 - [Architecture](ARCHITECTURE.md) and [release notes](CHANGELOG.md)
+- [Windows Hello and app lock](docs/WindowsHello.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## GitHub updates
 

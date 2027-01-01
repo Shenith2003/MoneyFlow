@@ -1,15 +1,15 @@
 # Installing MoneyFlow on Windows
 
-MoneyFlow 1.0.0 is a preview for 64-bit Windows. It was tested on Windows 11 x64. Testing on a separate Windows 10 PC is pending.
+MoneyFlow 1.1.0 RC1 targets 64-bit Windows 10 build 17763 or later and Windows 11. It was tested on Windows 11 x64. Testing on a separate Windows 10 PC is pending.
 
 ## Portable package
 
-1. Compare the ZIP against its supplied SHA-256 file with `certutil.exe -hashfile .\MoneyFlow-1.0.0-win-x64.zip SHA256`. A matching hash detects damage in transit. Extract the ZIP to a folder you own. This preview has no code-signing certificate. Only run a build from a source you trust.
+1. Compare the ZIP against its supplied SHA-256 file with `certutil.exe -hashfile .\MoneyFlow-1.1.0-rc.1-win-x64.zip SHA256`. A matching hash detects damage in transit. Extract the ZIP to a folder you own. The evaluation build is unsigned. Only run a build from a source you trust.
 2. Open `MoneyFlow.exe`. It includes the .NET desktop runtime and extracts native components into the Windows per-user temporary location at startup. No subscription, bank sign-in or network connection is required.
 3. Select a language, personal or business profile and currency, then add a wallet. For instructions see [User Guide](UserGuide.md). To restore a previous installation choose **Restore from backup** on the welcome screen.
-4. Secure your computer and set up [backups](Backup.md) before relying on the application. Keep a separate copy of linked receipts.
+4. Secure your computer and set up [backups](Backup.md) before relying on the application. Keep a separate copy of any receipts linked with an older release. New embedded files travel with the backup.
 
-The working database is `%LOCALAPPDATA%\MoneyFlow\moneyflow.db`. Replacing a program file does not replace that data. Close MoneyFlow and make a verified backup before upgrading. Opening an older supported database applies migrations. Keep the old program and backup until you have verified the new installation. To uninstall, close the program and remove the program folder. Your local financial data remains in your Windows user profile.
+The working database is `%LOCALAPPDATA%\MoneyFlow\moneyflow.db`. Replacing a program file does not replace that data. Close MoneyFlow and make a verified backup before upgrading. The encrypted workspace requires its adjacent key and settings files. When upgrading a plaintext ledger, choose a backup folder and new backup passphrase when prompted. The app verifies that backup before replacing the working database. Earlier programs cannot open the encrypted file. Keep the old program and backup until you have verified the new installation. To uninstall, close the program and remove the program folder. Your local financial data remains in your Windows user profile.
 
 ## Try sample records
 
@@ -25,5 +25,11 @@ Install the .NET 10 SDK for Windows x64 and allow NuGet access during the first 
 ```
 
 The build runs Release tests and launches a temporary UI session. Use `-SkipSmoke` on the build script for noninteractive build agents. The package script reruns the build and tests, publishes a self-contained executable, runs that executable with `--smoke`, and generates the folder, ZIP and SHA-256 file in `artifacts`. Older output folders are retained with a unique name. Before redistributing review current runtime patches and package license terms. Use `scripts/Make-Icon.ps1` only to regenerate the included app icon.
+
+For a signed package, install the Windows SDK signing tools, use a trusted certificate in the current user's store and run the command below from a developer PowerShell with SignTool on PATH. Supply the real thumbprint and the timestamp provider's URL through the named environment variables. Signing and verification failures stop packaging.
+
+```powershell
+.\scripts\Package.ps1 -SigningThumbprint $env:MONEYFLOW_SIGNING_THUMBPRINT -TimestampUrl $env:MONEYFLOW_TIMESTAMP_URL
+```
 
 If opening the app fails, preserve the entire data directory. Check disk space and permissions. Do not replace or delete an existing database in an attempt to make it open. See [recovery options](Backup.md).

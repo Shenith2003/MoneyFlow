@@ -11,6 +11,12 @@ Amounts use checked signed 64-bit minor units with two decimal places. Dates in 
 
 ## Runtime boundaries
 
+Before opening a live database, the desktop loads the Windows-user-protected settings and checks any configured application lock. A single-use ticket binds the successful check to those settings. SQLite3 Multiple Ciphers protects new databases with random keys wrapped by Windows DPAPI. The portable archive carries its own encrypted snapshot. A plaintext upgrade requires explicit confirmation, a verified archive and an integrity check on the migrated candidate. See [Backup and recovery](docs/Backup.md).
+
+The journal tools migration adds versioned category paths, receipt bytes with integrity digests, journal links and removed-entry history. Files selected in the desktop are inserted in the posting transaction and excluded from serialized posting JSON. Corrections and recovery reuse immutable receipt records. Removal produces an offset on the original date. Recovery must pass the ordinary posting and balance checks.
+
+Dashboard, register and reports share the same period snapshot contract. One deferred SQLite transaction supplies both account balances and journals for each view. A serialized worker loads those records. The dispatcher discards out-of-date results on navigation, filter or privacy changes. Graphs and some specialized drill-downs still use separate reads.
+
 The app opens a named mutex per Windows user and creates a Ledger under LocalApplicationData. The composition root supplies it to the main window and workspace view model. The latter owns the active profile, currency, period and account filter. WPF page builders share presentation controls. Current forms have event handlers for validation and confirmation. The accounting logic runs independently of WPF.
 
 Each writer opens a connection and takes an immediate SQLite transaction. A posting session expands validated requests into ordered lines, checks each currency, verifies affected balance timelines and commits once. Database triggers prevent changing posted rows. The writer gate also covers the safety snapshot and replacement during restore. Saved occurrences advance in the same transaction as their approved posting. The application never schedules a silent debit.

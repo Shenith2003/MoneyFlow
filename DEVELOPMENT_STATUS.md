@@ -1,41 +1,36 @@
 # Development status
 
-## 1.1.0 release candidate in development
+## MoneyFlow 1.1.0 RC1 for Windows x64
 
-- Added journal recovery with linked offsets and audited reposting, verified receipt storage, profile category paths, atomic settings, parent budget matching and recurrence projections. The focused journal integration tests pass. UI and packaged release verification are in progress.
-- Encrypted SQLite storage and portable backups passed 31 focused tests including legacy migration, tamper detection and restore. The first desktop smoke launch used stale native dependencies and correctly refused to create a plaintext database. A fresh restore and Windows executable checks are required.
-- A forced restore resolved the provider issue. The desktop now checks the local lock before opening the database, offers optional Windows Hello on supported devices and requires a verified safety backup to upgrade an older workspace. Session tests pass. Live biometric or PIN consent still needs a provisioned device and a human operator.
-- Windows smoke passed on 17 pages and 22 reports in both English and Sinhala and 16 cancelled dialogs, including receipt actions and profile subcategories. Two A4 PDF pages rendered Sinhala and wrapped text correctly. PDF exports are unencrypted image-based documents, limited to 5,000 rows or 200 pages. Use CSV or XLSX for machine-readable data.
-- Release passed 130 automated tests. Dashboard, register and report reads use matching period snapshots off the UI thread. A second smoke pass covered privacy mode while a register read was pending. The advisory check found no vulnerable packages among direct or transitive NuGet dependencies from the configured source.
-- The expanded suite passed 133 tests after correcting register values, physical savings activity and matching of statement fees. Smoke also verified recovering a newer account's receipt from an older register period and reading a generated English receipt with Windows OCR.
-- The previous preview results below are historical. They do not certify this candidate.
+The release candidate is ready for evaluation with isolated records. Production acceptance is pending. The program opens an empty workspace by default. Use `MoneyFlow.exe --demo` to try fictional records in a separate temporary folder.
 
-## 1.0.0 Windows preview
+### Completed
 
-The portable Windows x64 preview is available for evaluation with separate test records. It has not been independently audited or approved for production accounting.
-
-### Delivered scope
-
-- Five .NET 10 projects, Windows x64 WPF app, SQLite schema and migrations, offline onboarding and an isolated sample workspace.
-- Double-entry postings, splits, refunds, linked reversals, adjustments, historical balances, pending and foreign transfers, separate fees, credit cards and owner equity.
-- Physical containers, count-only reconciliation, approved discrepancies, atomic split distributions, challenges and read-only closed history.
-- Personal and business profiles, contact directory, historical share reporting, plans, loan servicing, subscription payments, budgets, multi-account goals, valuation history and calendar.
-- Dashboard filters, balance masking, category and period charts, 22 report choices, reviewed imports, receipt linking, CSV and XLSX export, Windows printing and an offline rule-based assistant.
-- Local lock, auto-lock, encrypted snapshots, verification and safety backup before restore. See [Backup and recovery](docs/Backup.md).
+- Five .NET 10 projects, WPF desktop, SQLite migrations, independent personal and business profiles, account history and transfers across profiles.
+- Balanced postings per currency, splits, linked corrections and reversals, refunds, foreign transfers, separate fees, pending transfers, credit cards, loans and owner equity.
+- Physical containers, denomination counts, approved discrepancies, atomic distributions, challenges, closed history and savings goals. Reversed transfers, fees and movement within the selected containers are excluded from physical savings contributions.
+- Budgets with parent category matching, bills, subscriptions, installment tracking, assets, historical valuations, recurring calendar projections, import review and a local rules-based assistant.
+- Journal recovery with linked offsets and validated reposting, embedded receipts, category suggestions, atomic settings and English and Sinhala workflows.
+- Dashboard, register and report period snapshots load off the UI thread. Privacy mode covers the workspace and suppresses entry shortcuts. Local PDF, XLSX and CSV exports are available.
+- Live database encryption, Windows-user-protected keys, manual and scheduled encrypted archives, verified restore, legacy upgrades and optional Windows Hello. Read [backup and recovery](docs/Backup.md) before changing computers or upgrading.
 
 ### Verification
 
-The initial workspace contained no project files. The Windows development machine has .NET SDK 10.0.200 and a Windows x64 desktop runtime. The Release build passed with zero warnings and zero errors. The current automated run passed 85 tests with no failures. Tests cover financial invariants, migrations, rollback and persistence, backup integrity, schedule retries, allocations, imports, local assistant parsing, reporting, and a 10,000-journal workload. See [ledger measurements](docs/Ledger.md).
+- The Release build finished without warnings or errors. All 134 tests passed with no skips. The automated suite covers financial invariants, import matching, posting retries, encrypted migration and restore, receipt integrity, localization, consent handling and idle timeouts. A separate interrupted-write fixture recovered all committed records. [Ledger measurements](docs/Ledger.md) cover 10,000 journals.
+- Windows smoke runs on an isolated database rendered 17 pages and 22 reports in English and Sinhala, cancelled 16 dialogs and checked privacy during a pending register read. Tests include receipt recovery from a historical period, DPAPI settings integrity, direct multi-page PDF and local OCR of a generated English receipt. The published self-contained executable passed the same checks.
+- NuGet reported no known vulnerable direct or transitive packages from the configured source. The [distribution notices](THIRD_PARTY_NOTICES.md) identify shipped dependencies. Restore previously retained a stale provider and the app refused to open. The build now forces dependency resolution and requires a fresh smoke result.
+- Visual checks covered both themes, a narrow layout and selected forms. The sample two-page PDF was inspected for Sinhala text, page breaks and row coverage.
 
-The interactive Windows smoke harness rendered 17 pages and 22 report choices, opened and cancelled six dialogs, checked the masked amount, and applied Sinhala and dark and light modes. Screenshots were inspected for onboarding, dashboard, transaction list, physical savings, reports and key dialogs. A sample-only self-contained executable launched and passed the smoke test. The NuGet direct and transitive advisory scan reported no vulnerable packages after upgrading the native SQLite bundle. These checks do not validate every UI interaction, data format, printing driver or operating system.
+### Production acceptance still required
 
-The packaging run rebuilt and retested the solution and ran the published executable in a separate temporary workspace. The first archive script encountered an unavailable PowerShell file-hash command after publishing. The replacement uses .NET streams to compare each ZIP entry with its source and creates a separate SHA-256 checksum. The archive is restricted to the program, guides and schema references.
+1. Test on clean Windows 10 and Windows 11 systems, different display scales, regional settings, accessibility tools and provisioned [Windows Hello](docs/WindowsHello.md) hardware. No live Windows PIN or biometric challenge was performed.
+2. Exercise printer drivers, notification delivery, alternate backup drives and interruption during real device removal or power loss. Verify representative bank files and independently reconcile statements and reports with an accountant.
+3. Obtain independent security and recovery review. This evaluation binary is unsigned. The packaging script supports a trusted signing certificate and timestamp server. No code-signing certificate was available in this environment.
 
-### Limitations and next checks
+### Known limits
 
-- Run acceptance testing on clean Windows 10 and 11 machines, including non-English regional formats, accessibility, high display scaling, large imports, notification delivery, power interruption and removable backup drives. The binary is unsigned. Plan independent accounting, security and recovery reviews before real-world use.
-- Sinhala covers navigation and many workflows. Several controls, exports, enum labels, validation messages and advanced forms still use English. System appearance is read at startup and when preferences are applied. Dialog forms rely partly on WPF event handlers. Further separate them into view models and move larger account and report reads off the UI thread.
-- Amounts use hundredths. Totals stay separate per currency. Exchange variance compares the actual proceeds with the supplied quote. There is no historical cost-basis or tax calculation. Balance history follows effective dates, while editable account names and restrictions use current metadata. Shared allocation is a reporting view. It leaves the owner's actual statement and profit unchanged.
-- Reversals and corrections preserve the register. There is no separate recycle bin or universal undo. Templates and recurring entries require manual review. Only the next saved occurrence is shown on the calendar. Installment interest is entered manually. Category paths are labels rather than a nested category tree. Count comparisons use the recorded balance at the time of counting. Imports flag candidates and require review.
-- Privacy mode masks balances on display. Free text and editable fields can reveal sensitive information. The live SQLite file uses Windows user-directory access controls and is not encrypted by the app. No Windows Hello sign-in. Backups include attachment paths only. Use system disk encryption and secure separate copies of receipts. Scheduled backups and reminders run only while the app is open.
-- Receipt OCR requires a separate local Tesseract installation. It was unavailable on this machine. Parsing was exercised with text fixtures. Windows printing and PDF output need a driver and were not physically printed. No generative AI, cloud sync, bank credentials or mandatory external services.
+- Money uses hundredths. Totals remain separate per currency. No exchange-rate feed, historical cost-basis or tax computation. Shared allocations provide a reporting view. Owner accounts retain their full original balances.
+- Supported mistakes can be removed and restored. Linked workflows have separate rules. Schedules require explicit posting and interest is entered manually. Balances are historical, while editable names and restriction flags reflect current metadata.
+- Some validation and system messages remain in English. Entered names, categories and references are preserved. Windows OCR is detected at runtime. The optional Tesseract and Sinhala OCR path was unavailable for testing.
+- PDFs contain rendered pages with a limit of 5,000 rows or 200 pages. Report exports and extracted receipts are unencrypted. Reminders and automatic backups run only while MoneyFlow is open. Privacy mode can be dismissed without authentication, so use the lock when away.
+- App lock and database encryption depend on the Windows account. Preserve the entire local folder and separate verified portable backups. Legacy version 1 archive imports require memory for the complete database and support up to 1 GiB. See [installation](docs/Installation.md) for the upgrade procedure.

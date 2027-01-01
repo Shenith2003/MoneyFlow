@@ -1,19 +1,31 @@
 [CmdletBinding()]
-param()
+param([string]$SigningThumbprint,[string]$TimestampUrl)
 $ErrorActionPreference="Stop"
+if (($PSBoundParameters.ContainsKey("SigningThumbprint") -or $PSBoundParameters.ContainsKey("TimestampUrl")) -and
+    ($SigningThumbprint -notmatch '^[0-9a-fA-F]{40}$' -or $TimestampUrl -notmatch '^https?://')) {
+    throw "Supply a signing certificate thumbprint and timestamp service URL."
+}
 $root=Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
     & "$PSScriptRoot/Build.ps1"
-    $name="MoneyFlow-1.0.0-win-x64"
+    $name="MoneyFlow-1.1.0-rc.1-win-x64"
     $out=Join-Path $root "artifacts/$name"
     $stage=Join-Path $root ("artifacts/staging-"+[guid]::NewGuid().ToString('N'))
-    dotnet publish MoneyFlow.Desktop -c Release -r win-x64 --self-contained true -o $stage -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:RuntimeFrameworkVersion=10.0.10
+    dotnet publish MoneyFlow.Desktop -c Release -r win-x64 --self-contained true -o $stage -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
     if ($LASTEXITCODE -ne 0) { throw "Publish failed." }
-    $proc=Start-Process -FilePath (Join-Path $stage "MoneyFlow.exe") -ArgumentList "--smoke" -WorkingDirectory $root -WindowStyle Hidden -PassThru -Wait
-    if ($proc.ExitCode -ne 0) { throw "Published app smoke test failed." }
+    $exe=Join-Path $stage "MoneyFlow.exe"
+    $extras=Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.FullName -ne $exe }
+    if ($extras) { throw "Unexpected files in self-contained publish. Review before archiving." }
+    if ($SigningThumbprint) {
+        & signtool.exe sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
+        if ($LASTEXITCODE -ne 0) { throw "Code signing failed." }
+        & signtool.exe verify /pa $exe
+        if ($LASTEXITCODE -ne 0) { throw "Signature verification failed." }
+    } else { Write-Warning "Unsigned release candidate." }
+    & "$PSScriptRoot/Smoke.ps1" -Executable $exe
     Copy-Item -LiteralPath docs -Destination $stage -Recurse
-    Copy-Item -LiteralPath README.md,DEVELOPMENT_STATUS.md,CHANGELOG.md,ARCHITECTURE.md -Destination $stage
+    Copy-Item -LiteralPath README.md,DEVELOPMENT_STATUS.md,CHANGELOG.md,ARCHITECTURE.md,THIRD_PARTY_NOTICES.md -Destination $stage
     New-Item -ItemType Directory -Force -Path "$stage/MoneyFlow.Infrastructure/Migrations" | Out-Null
     Copy-Item -Path "MoneyFlow.Infrastructure/Migrations/*.sql" -Destination "$stage/MoneyFlow.Infrastructure/Migrations"
     Copy-Item -LiteralPath MoneyFlow.Infrastructure/Plans.cs -Destination "$stage/MoneyFlow.Infrastructure"
