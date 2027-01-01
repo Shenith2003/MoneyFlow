@@ -9,7 +9,7 @@ $root=Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
     & "$PSScriptRoot/Build.ps1"
-    $name="MoneyFlow-1.1.0-rc.1-win-x64"
+    $name="MoneyFlow-$(([xml](Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version)-win-x64"
     $out=Join-Path $root "artifacts/$name"
     $stage=Join-Path $root ("artifacts/staging-"+[guid]::NewGuid().ToString('N'))
     dotnet publish MoneyFlow.Desktop -c Release -r win-x64 --self-contained true -o $stage -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false

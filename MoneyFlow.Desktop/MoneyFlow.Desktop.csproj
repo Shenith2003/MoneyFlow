@@ -22,7 +22,9 @@
     <!-- Pin only the self-contained CLR and desktop runtime. The Windows SDK
          projection has its own version scheme tied to the target platform. -->
     <FrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App"
-                        Condition="'$(SelfContained)'=='true'" RuntimeFrameworkVersion="10.0.10" />
+                        Condition="'$(SelfContained)'=='true'" RuntimeFrameworkVersion="$(MoneyFlowRuntimeVersion)" />
+    <KnownAppHostPack Update="Microsoft.NETCore.App" Condition="'$(SelfContained)'=='true'"
+                      AppHostPackVersion="$(MoneyFlowRuntimeVersion)" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

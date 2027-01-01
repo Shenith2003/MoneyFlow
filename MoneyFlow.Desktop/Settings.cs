@@ -56,6 +56,6 @@ public partial class MainWindow
             Card(Stack(Heading(Tr("Cash & savings","මුදල් සහ ඉතුරුම්")),Txt(Tr("Use spaces between values. Prefix a value with ! to disable it.","අගයන් අතර ඉඩ තබන්න. අක්‍රිය කිරීමට අගය ඉදිරියෙන් ! යොදන්න."),13,Muted),
                 Pair(Field("Banknotes",notes),Field("Coins",coins)),Field("Quick deposit amounts",presets))),
             Card(Stack(Heading(Tr("Notifications","දැනුම්දීම්")),notify,Pair(Field("Reconcile every (days)",review),Field("Backup reminder (days)",backup)))),
-            Apart(Txt("MoneyFlow   ·   v1.1.0 RC1   ·   "+Tr("Local workspace","දේශීය දත්ත"),13,Muted),Row(Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");}),Btn(Tr("Save changes","සුරකින්න"),Save,true))));
+            Apart(Txt("MoneyFlow   ·   v1.1.0 RC2   ·   "+Tr("Local workspace","දේශීය දත්ත"),13,Muted),Row(Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");}),Btn(Tr("Save changes","සුරකින්න"),Save,true))));
     }
 }

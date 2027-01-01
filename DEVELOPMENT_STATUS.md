@@ -2,6 +2,8 @@
 
 ## 1.1.0 RC2 checks in progress
 
+- Pinned the self-contained app host, .NET runtime, desktop runtime, SQLite provider and Windows data protection package to 10.0.16. NuGet audit failures and reported advisories now fail the build.
+- Added session configuration checks, refusal to overwrite stale settings and additional accounting acceptance checks. All 159 tests passed. Windows smoke submitted a draft and cash count, verified rendered statements and exercised two languages and non-US regional formats.
 - Restore validates account protection triggers, receipt ownership and the complete recorded cash count. Forty-eight focused recovery and ledger checks passed, including failed destinations and recovery into a separately keyed workspace.
 
 ## MoneyFlow 1.1.0 RC1 for Windows x64

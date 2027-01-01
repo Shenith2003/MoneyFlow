@@ -2,7 +2,7 @@
 param()
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
-$name="MoneyFlow-1.1.0-rc.1-win-x64"
+$name="MoneyFlow-$(([xml](Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version)-win-x64"
 $out=Join-Path $root "artifacts/$name"
 $zip=Join-Path $root "artifacts/$name.zip"
 Add-Type -AssemblyName System.IO.Compression
