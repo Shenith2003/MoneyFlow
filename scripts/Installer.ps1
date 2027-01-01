@@ -7,7 +7,7 @@ if ($SelfSigned -and ($PSBoundParameters.ContainsKey("SigningThumbprint") -or $P
 }
 $root=Split-Path $PSScriptRoot -Parent
 $version=([xml](Get-Content -LiteralPath (Join-Path $root "Directory.Build.props") -Raw)).Project.PropertyGroup.Version
-if ($version -ne "1.4.1") { throw "Set a unique product code and increasing Windows Installer version before packaging a new release." }
+if ($version -ne "1.5.0") { throw "Set a unique product code and increasing Windows Installer version before packaging a new release." }
 $name="MoneyFlow-$version-win-x64"
 $folder=Join-Path $root "artifacts/$name"
 $tools=Join-Path $root "artifacts/installer-tools"
@@ -44,7 +44,7 @@ if ((Get-MoneyFlowFileDigest $ui) -ne '5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E7
     throw "Unexpected WiX UI extension."
 }
 $stage=Join-Path $tools ("build-"+[guid]::NewGuid().ToString('N')+".msi")
-& $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=$version" -d "ProductCode=E7188118-B2B5-4DCF-9E7D-90B4486484E4" -d "ProductVersion=$version" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
+& $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=$version" -d "ProductCode=0A534A46-CEDD-429A-A40B-7BC754446245" -d "ProductVersion=$version" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
 if ($LASTEXITCODE -ne 0) { throw "Windows Installer build or validation failed." }
 # Windows Installer COM can hold a read handle until its host exits.
 # Finish the read-only checks in a child process before SignTool opens the MSI.

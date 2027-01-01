@@ -104,7 +104,7 @@ public partial class MainWindow : Window
     {
         if (demo) PopulateExample();
         vm.Load(); ApplyTheme();
-        if(!InitializeProtection(Db.Path,ticket)) return false;
+        if(!InitializeProtection(cloud?.ProtectionPath ?? Db.Path,ticket)) return false;
         Loaded += (_,_)=>{
             if(smoke){ RunSmoke(); return; }
             Safe(()=>{

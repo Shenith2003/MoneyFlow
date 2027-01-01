@@ -19,7 +19,7 @@ public partial class MainWindow
     string preferencesFile = "";
     BackupVault vault = null!;
     bool HasLock => preferences?.Verifier != null;
-    DateTime? LastBackup => new[] { preferences?.LastAuto, preferences?.LastManual }.Max();
+    DateTime? LastBackup => cloud?.Store.LastVerified?.LocalDateTime ?? new[] { preferences?.LastAuto, preferences?.LastManual }.Max();
     bool locked, autoRunning, busy, restoring;
     string autoError = "";
     DateTime nextCheck;
@@ -230,7 +230,7 @@ public partial class MainWindow
             LockSession();
             return;
         }
-        if (busy || restoring) return;
+        if (busy || restoring || cloud!=null) return;
         var p = preferences;
         if (autoRunning || p.BackupDays <= 0 || DateTime.Now < nextCheck || p.LastAuto > DateTime.Now.AddDays(-p.BackupDays)) return;
         nextCheck = DateTime.Now.AddMinutes(15);
@@ -478,6 +478,14 @@ public partial class MainWindow
 
     void ShowBackup()
     {
+        if(cloud!=null)
+        {
+            CloudPanel();
+            Add(Card(Stack(Heading(Tr("Lock this device","මෙම උපාංගය අගුළු දමන්න")),
+                Row(Btn(HasLock?Tr("Manage lock","අගුල සකසන්න"):Tr("Set password or PIN","මුරපදයක් හෝ PIN සකසන්න"),ChangeLock),
+                    Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");})))));
+            return;
+        }
         if (demo) Add(Txt(Local("Sample workspace. Backups contain sample records. Restore is disabled in this workspace."), 14, Bad));
         Button RestoreButton(string caption, string? path)
         {

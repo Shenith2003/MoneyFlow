@@ -5,7 +5,7 @@
 <h1 align="center">MoneyFlow</h1>
 
 <p align="center">
-  <strong>Offline personal and business finance for Windows</strong><br>
+  <strong>Personal and business finance for Windows</strong><br>
   Track what you can spend, what you’ve set aside and what you still owe.<br>
   English &nbsp;·&nbsp; සිංහල &nbsp;·&nbsp; Windows x64
 </p>
@@ -22,6 +22,8 @@
 *Fictional records from the sample workspace. The dashboard shows Rs. 130,065 available to spend and Rs. 90,000 set aside. Both count toward the Rs. 220,065 net worth.*
 
 ## Get started
+
+**Stable 1.4.1** uses an encrypted local workspace. **1.5.0 preview** adds Google Drive storage. The preview has only been exercised with synthetic accounts. Read [Google Drive setup and recovery](docs/GoogleDrive.md) before connecting. New profiles on a fresh PC start at the storage choice. Existing accounts continue to open locally until their owner chooses to switch.
 
 1. Open the [latest release](https://github.com/Shenith2003/MoneyFlow/releases/latest). Choose the **MSI** for a Start menu shortcut or the **ZIP** for a portable copy. Both include the .NET runtime.
 2. Compare the downloaded file’s SHA-256 digest with its entry in `SHA256SUMS.txt`. Follow the [installation guide](docs/Installation.md) to install or extract the app.

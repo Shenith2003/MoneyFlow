@@ -50,6 +50,15 @@ public partial class MainWindow
             var path=Path.Combine(folder,release.InstallerName);
             using var installer=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
             release.VerifyInstaller(installer);
+            if(cloud!=null)
+            {
+                DriveBackup();
+                if(locked || requiresSync || cloud.Store.Pending ||
+                    !Confirm(Tr("Drive copy verified. Close MoneyFlow and install the update?",
+                        "Drive පිටපත තහවුරු කළා. MoneyFlow වසා යාවත්කාලීනය ස්ථාපනය කරන්නද?"))) return;
+            }
+            else
+            {
             var first=SecretBox(archive:true);
             var again=SecretBox(archive:true);
             string phrase;
@@ -74,6 +83,7 @@ public partial class MainWindow
             });
             if(locked || !Confirm(Tr("Verified backup saved. Close MoneyFlow and install the update now?",
                 "උපස්ථය තහවුරු කළා. MoneyFlow වසා යාවත්කාලීනය ස්ථාපනය කරන්නද?")+"\n\n"+backup)) return;
+            }
             if(locked || busy || autoRunning || restoring) return;
             var setup=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"msiexec.exe"))
             {

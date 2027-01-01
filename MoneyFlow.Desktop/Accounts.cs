@@ -31,9 +31,10 @@ public partial class MainWindow
             Field(Tr("Profile name","පැතිකඩ නාමය"),name),
             Pair(Field(Tr("Profile type","වර්ගය"),type),Field(Tr("Currency","මුදල් ඒකකය"),currency)),
             Field(Tr("Language","භාෂාව"),language),next,restore);
-        var left=Stack(Pill(Tr("  OFFLINE   /   LOCAL STORAGE  ","  දේශීය ගබඩාව  "),Brushes.White,Paint("#306D62")),
+        var left=Stack(Pill(cloud==null?Tr("  OFFLINE   /   LOCAL STORAGE  ","  දේශීය ගබඩාව  "):"Google Drive",Brushes.White,Paint("#306D62")),
             Txt(Tr("Your money,\nin one place.","ඔබේ මුදල්\nඑකම තැනක."),38,Brushes.White,FontWeights.SemiBold),
-            Txt(Tr("Track a wallet, run a business or save for a goal. Your records stay on this computer.","ඔබේ ගනුදෙනු මෙම පරිගණකයේ ගබඩා වේ."),16,Paint("#CFEBDF")));
+            Txt(cloud==null?Tr("Track a wallet, run a business or save for a goal. Your records stay on this computer.","ඔබේ ගනුදෙනු මෙම පරිගණකයේ ගබඩා වේ."):
+                Tr("Your records are encrypted and verified on your Google Drive.","දත්ත සංකේතනය කර ඔබේ Google Drive හි තහවුරු කරයි."),16,Paint("#CFEBDF")));
         left.Children[0].SetValue(HorizontalAlignmentProperty,HorizontalAlignment.Left);
         left.Margin=new Thickness(34,50,30,0);
         var hero=Hero(left);hero.CornerRadius=new CornerRadius(18,0,0,18);

@@ -45,7 +45,7 @@ foreach ($file in @($exe,$zip,$msi)) {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive=[IO.Compression.ZipFile]::OpenRead($zip)
 try {
-    if ($archive.Entries.Count -ne 17) { throw "Incorrect ZIP file count." }
+    if ($archive.Entries.Count -ne 18) { throw "Incorrect ZIP file count." }
     foreach($file in Get-ChildItem -LiteralPath $folder -File -Recurse) {
         $relative=$file.FullName.Substring($folder.Length+1).Replace('\','/')
         $item=$archive.GetEntry($relative)

@@ -2,7 +2,7 @@
 
 ## Before entering financial data
 
-MoneyFlow works offline. It keeps the live database at `%LOCALAPPDATA%\MoneyFlow\moneyflow.db`. Use a private Windows account and encrypt the system drive and removable media. Exported reports, original receipt files and files opened in other apps need separate protection.
+This guide covers local mode, which works offline and keeps the live database at `%LOCALAPPDATA%\MoneyFlow\moneyflow.db`. For Cloud Mode use [Drive versions, export and recovery](GoogleDrive.md). Use a private Windows account and encrypt the system drive and removable media. Exported reports, original receipt files and files opened in other apps need separate protection.
 
 The live database and its rollback journal pages use [SQLite3 Multiple Ciphers with ChaCha20-Poly1305](https://utelle.github.io/SQLite3MultipleCiphers/docs/ciphers/cipher_chacha20/). MoneyFlow generates a random 256-bit database key and protects it with [Windows DPAPI for the current user](https://learn.microsoft.com/en-us/dotnet/standard/security/how-to-use-data-protection). Keep `moneyflow.db`, `moneyflow.db.dpapi`, `security.dat` and any SQLite recovery files together. MoneyFlow stops if an encrypted workspace loses its key or settings. Copying these files to another Windows account is insufficient for recovery. **Make and verify a portable archive before changing Windows profiles or PCs.**
 

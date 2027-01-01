@@ -1,5 +1,9 @@
 # Installing MoneyFlow on Windows
 
+## 1.5.0 test build
+
+The locally packaged 1.5.0 preview includes [Google Drive setup](GoogleDrive.md). It has no bundled client credentials. Test on a separate Windows profile with synthetic records. The MSI upgrades the existing application, so use the portable ZIP for isolated testing. Both use the current Windows profile for local mode. The stable download instructions below refer to 1.4.1.
+
 MoneyFlow 1.4.1 targets 64-bit Windows 10 build 17763 or later and Windows 11. It was tested on Windows 11 x64. Clean-machine testing on Windows 10 and 11 is pending. The installer checks the build number. For deployment, also check [Microsoft's .NET 10 support matrix](https://learn.microsoft.com/en-us/dotnet/core/install/windows) for the exact Windows edition and servicing status.
 
 ## Windows Installer
@@ -62,7 +66,7 @@ PowerShell 7 and the Windows SDK are needed for signing. The 1.4.1 release uses 
 ```powershell
 .\scripts\Package.ps1 -SelfSigned
 .\scripts\Verify-Release.ps1 -SelfSigned
-# Requires the original 1.4.0 and RC2 installers in artifacts
+# The preview tests require the original 1.4.1 and RC2 installers in artifacts
 .\scripts\Test-Installer.ps1 -UpgradeFromStable
 .\scripts\Test-Installer.ps1 -UpgradeFromRC2
 ```

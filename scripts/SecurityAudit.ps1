@@ -20,7 +20,8 @@ function Test-MoneyFlowTrackedPaths {
         '(^|/)(Backups?|Receipts?|Statements?|artifacts|TestResults|\.ssh|\.aws|\.gnupg)/',
         '(^|/)(\.env(\..*)?|\.netrc|\.npmrc|\.git-credentials|security\.dat.*|id_(rsa|dsa|ecdsa|ed25519)(\..*)?)$',
         '(^|/)(credentials?|secrets?|private[-_]?key|service[-_]?account)(\.[^/]*)?$',
-        '\.(db[0-9]*|sqlite[0-9]*|mfb|dpapi|snapshot|bak|mdf|ldf)([.-][^/]*)?$',
+        '(^|/)(client_secret[^/]*|google-client[^/]*|token)\.json$',
+        '\.(db[0-9]*|sqlite[0-9]*|mfb|mfcloud|dpapi|snapshot|bak|mdf|ldf)([.-][^/]*)?$',
         '\.(csv|xlsx?|ods|ofx|qfx|qif|pdf|log|pfx|p12|pem|key|ppk|jks|keystore|kdbx|exe|zip|msi)$'
     )
     $blocked = @($paths | Where-Object { $_ -match ($patterns -join '|') })

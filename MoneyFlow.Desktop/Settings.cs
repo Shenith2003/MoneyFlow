@@ -50,6 +50,7 @@ public partial class MainWindow
             });
             vm.Load();ApplyTheme();Refresh();
         }
+        CloudPanel();
         Add(Apart(Heading(Tr("Preferences","මනාප")),Btn(Tr("Save changes","වෙනස්කම් සුරකින්න"),Save,true)),
             Card(Stack(Heading(Tr("Appearance","පෙනුම")),Columns([1,1,1],Field("Language",lang),Field("Theme",theme),Field("Accent • #RRGGBB",accent)),
                 Row(privacy,Btn("Dashboard cards",PickCards),Btn("App lock & backups",()=>Go("Backup"))))),
@@ -62,13 +63,13 @@ public partial class MainWindow
                 Pair(Field("Banknotes",notes),Field("Coins",coins)),Field("Quick deposit amounts",presets))),
             Card(Stack(Heading(Tr("Notifications","දැනුම්දීම්")),notify,Pair(Field("Reconcile every (days)",review),Field("Backup reminder (days)",backup)))),
             Card(Stack(Heading(Tr("Software updates","මෘදුකාංග යාවත්කාලීන")),Apart(updates,checkNow),
-                Txt(Tr("Only the public release file is requested. Your records stay on this PC. Updates require your approval and a verified backup.",
-                    "GitHub වෙතින් නිකුතු ගොනුව පමණක් ඉල්ලයි. දත්ත මෙහි පවතී. ස්ථාපනයට ඔබේ අනුමැතිය හා තහවුරු කළ උපස්ථයක් අවශ්‍යයි."),13,Muted))),
+                Txt(Tr("The updater requests only public release files. Updates require your approval and a verified backup.",
+                    "යාවත්කාලීනයට නිකුතු ගොනු පමණක් ඉල්ලයි. ස්ථාපනයට ඔබේ අනුමැතිය හා තහවුරු කළ උපස්ථයක් අවශ්‍යයි."),13,Muted))),
             Card(Stack(Heading(Tr("Manage data","දත්ත කළමනාකරණය")),
                 Txt(Tr("Edit or delete one profile in Profiles. Clearing all data removes every profile and returns you to setup.",
                     "පැතිකඩක් සංස්කරණයට හෝ මැකීමට පැතිකඩ වෙත යන්න. සියලු දත්ත මැකූ විට සෑම පැතිකඩක්ම ඉවත් වී මුල් තිරය දිස්වේ."),13,Muted),
-                Row(Btn(Local("Profiles"),()=>Go("Profiles")), Btn(Tr("Back up now","දැන් උපස්ථ කරන්න"),()=>ConfigureBackups(false)),
+                Row(Btn(Local("Profiles"),()=>Go("Profiles")), Btn(Tr("Back up now","දැන් උපස්ථ කරන්න"),()=>{if(cloud==null)ConfigureBackups(false);else DriveBackup();}),
                     RemovalButton(Tr("Clear all data","සියලු දත්ත මකන්න"),()=>ReviewClear(null))))),
-            Apart(Txt("MoneyFlow   ·   v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+"   ·   "+Tr("Local workspace","දේශීය දත්ත"),13,Muted),Row(Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");}),Btn(Tr("Save changes","සුරකින්න"),Save,true))));
+            Apart(Txt("MoneyFlow   ·   v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+"   ·   "+(cloud==null?Tr("Local workspace","දේශීය දත්ත"):"Google Drive"),13,Muted),Row(Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");}),Btn(Tr("Save changes","සුරකින්න"),Save,true))));
     }
 }

@@ -33,7 +33,7 @@ public partial class MainWindow
             running=true;
             try
             {
-                if (Db.Get("notify","1")!="1" || Db.Get("lastReminder")==key || Db.Profiles().Count==0) return;
+                if (Db.Get("notify","1")!="1" || (cloud==null && Db.Get("lastReminder")==key) || Db.Profiles().Count==0) return;
                 var backup=LastBackup;
                 var kinds=await Task.Run(()=>ReminderTypes(today,backup));
                 if (kinds.Count==0 || !IsVisible || locked || busy || Db.Get("notify","1")!="1") return;
@@ -48,7 +48,7 @@ public partial class MainWindow
                     summary,System.Windows.Forms.ToolTipIcon.Info);
                 clear.Start();
                 lastDay=key;
-                Db.Set("lastReminder",key);
+                if(cloud==null) Db.Set("lastReminder",key);
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or System.ComponentModel.Win32Exception
                 or System.IO.IOException or InvalidOperationException or ArgumentException or OverflowException)

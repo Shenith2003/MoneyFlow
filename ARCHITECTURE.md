@@ -25,6 +25,12 @@ Each writer opens a connection and takes an immediate SQLite transaction. A post
 
 The ledger migration files are embedded. Schema 1 creates the journal and schema 2 adds contacts and historical allocation changes. The plan schema has its own version row and initializes in the same transaction. [Ledger rules and schema](docs/Ledger.md) documents invoice allocations, rounding and recovery. [Planning](docs/Planning.md) explains when actual entries are created. The optional OCR executable is local. The assistant provider can propose a posting but the desktop obtains confirmation.
 
+## Google Drive preview
+
+Cloud Mode uses the same ledger rules and schema on a private in-memory SQLite connection. Each write transaction runs on a separate memory image. A synchronous callback publishes the encrypted candidate after validation. Readers see the prior confirmed version until the new candidate is verified and swapped in.
+
+The storage transport is scoped to a verified Google subject and Drive app data. A snapshot carries parent identifiers in authenticated metadata. Each writer checks current versions before and after an immutable upload. A competing branch requires explicit selection. There is no cross-account merge or central database. See [Google Drive](docs/GoogleDrive.md) for setup and limits.
+
 ## Verification approach
 
 Integration tests create isolated SQLite files and exercise failures as well as successful postings. The Windows-only smoke option creates a new sample database, runs the WPF dispatcher, renders views into the ignored artifacts folder, opens and cancels modal workflows, and exits with a process result. The portable packaging script reruns these checks against the published binary. No financial records from the default workspace enter builds or tests.

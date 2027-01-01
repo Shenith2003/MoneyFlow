@@ -103,6 +103,10 @@ public partial class MainWindow
         {
             WindowState=WindowState.Normal;Width=1360;Height=900;
             CheckFullScreen();
+            using (var scratch=MoneyFlow.Infrastructure.Ledger.CreateMemory())
+                new MainWindow(scratch).ChooseStorage(false,root);
+            await CheckCloudPanel(root);
+            ApplyTheme();
             async Task Capture(string name)
             {
                 await pageReady;

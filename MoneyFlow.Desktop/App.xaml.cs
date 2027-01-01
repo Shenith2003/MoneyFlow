@@ -7,6 +7,7 @@ namespace MoneyFlow.Desktop;
 public partial class App : System.Windows.Application
 {
     Mutex? gate;
+    internal bool Restart { get; set; }
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -23,11 +24,21 @@ public partial class App : System.Windows.Application
             }
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder,"moneyflow.db");
-            var ticket = demo ? null : MoneyFlow.Desktop.MainWindow.VerifyStartupLock(path);
+            CloudAccess? cloud=null;
+            var localExists=File.Exists(path) || File.Exists(path+".dpapi");
+            if (!demo && (!localExists || MoneyFlow.Desktop.MainWindow.PreferDrive))
+            {
+                using var scratch=Ledger.CreateMemory();
+                var choice=new MainWindow(scratch).ChooseStorage(localExists);
+                if (!choice.Local && choice.Access==null) { Shutdown();return; }
+                cloud=choice.Access;
+            }
+            var ticket = demo ? null : cloud?.Ticket ?? MoneyFlow.Desktop.MainWindow.VerifyStartupLock(path);
             if(!demo && ticket==null){ Shutdown(); return; }
-            if(!demo && DatabaseProtection.RequiresMigration(path) && !DatabaseMigration.Run(path,ticket!)){ Shutdown(); return; }
-            var db = new Ledger(path);
+            if(!demo && cloud==null && DatabaseProtection.RequiresMigration(path) && !DatabaseMigration.Run(path,ticket!)){ Shutdown(); return; }
+            var db = cloud?.Ledger ?? new Ledger(path);
             var shell = new MainWindow(db, demo, smoke);
+            if(cloud!=null)shell.AttachCloud(cloud);
             MainWindow = shell;
             if (!shell.Start(ticket)) { Shutdown(); return; }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -40,5 +51,11 @@ public partial class App : System.Windows.Application
             Shutdown(1);
         }
     }
-    protected override void OnExit(ExitEventArgs e) { gate?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e)
+    {
+        gate?.Dispose();
+        base.OnExit(e);
+        if(Restart && Environment.ProcessPath is string self)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(self){UseShellExecute=false});
+    }
 }

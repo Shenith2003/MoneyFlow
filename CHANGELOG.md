@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 preview • Google Drive
+
+- Choose encrypted Google Drive storage on first run. Existing local workspaces stay local until you explicitly choose a different mode.
+- Use Settings to connect, review migration, check storage and verify a save. Recover a version from Drive or a separately exported encrypted copy.
+- The preview needs a dedicated desktop OAuth client. Live Google authorization and multi-PC acceptance remain pending. See the [setup guide](docs/GoogleDrive.md).
+
 ## 1.4.1 • Journal and backup checks
 
 - Verify stored transaction details against the posted entries, including fees, splits, refunds, completed transfers, reversals, exchange rates and rounding.

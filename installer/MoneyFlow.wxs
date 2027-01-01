@@ -50,7 +50,7 @@
     <StandardDirectory Id="ProgramMenuFolder" />
     <DirectoryRef Id="GUIDES">
       <Component Id="UserDocs" Guid="9680D8D9-600B-4A17-8B8C-7002A3C5097B">
-        <?foreach Doc in Backup;Imports;Installation;Ledger;Planning;UserGuide;WindowsHello ?>
+        <?foreach Doc in Backup;GoogleDrive;Imports;Installation;Ledger;Planning;UserGuide;WindowsHello ?>
         <File Source="$(var.AppFolder)\docs\$(var.Doc).md" />
         <?endforeach?>
         <RemoveFolder Id="RemoveGuides" On="uninstall" />
@@ -139,7 +139,7 @@
         <Control Id="Title" Type="Text" X="20" Y="13" Width="266" Height="23" Transparent="yes" Text="{\BrandAccent}Choose the installation folder" />
         <Control Id="FolderLabel" Type="Text" X="20" Y="60" Width="330" Height="34" Text="Choose a folder on this PC where your Windows account can save the program files. You can type a path or browse to a folder." />
         <Control Id="DataTitle" Type="Text" X="20" Y="145" Width="329" Height="17" Text="{\WixUI_Font_Title}Where your data stays" />
-        <Control Id="DataInfo" Type="Text" X="20" Y="167" Width="327" Height="34" Text="Your accounts, transactions and receipts stay in your Windows profile. Choosing a different program folder does not move them." />
+        <Control Id="DataInfo" Type="Text" X="20" Y="167" Width="327" Height="34" Text="Cloud Mode uses your Google Drive. Existing local records stay in your Windows profile. Setup never migrates your data." />
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
       </Dialog>
       <Dialog Id="MoneyFlowDataWarning" Width="285" Height="106" Title="MoneyFlow Setup">

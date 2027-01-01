@@ -10,17 +10,17 @@ $msi=(Resolve-Path -LiteralPath $Installer).Path
 $source=(Resolve-Path -LiteralPath $SourceDirectory).Path
 $artifacts=(Resolve-Path -LiteralPath (Join-Path $root 'artifacts')).Path
 if (!$msi.StartsWith($artifacts+'\',[StringComparison]::OrdinalIgnoreCase)) { throw "Use a local MoneyFlow build in artifacts." }
-$product="{E7188118-B2B5-4DCF-9E7D-90B4486484E4}"
+$product="{0A534A46-CEDD-429A-A40B-7BC754446245}"
 $rcProduct="{77A69D7E-FE4D-424A-A270-9EFE9969B078}"
 $rcMsi=Join-Path $artifacts "MoneyFlow-1.1.0-rc.2-win-x64.msi"
 $rcDigest="b2fc553e00416f91536de38b6387a04b748822a11272de0d411cf59cfbe7e284"
 $previousVersion='1.1.0'
 if($UpgradeFromStable) {
     if($UpgradeFromRC2){ throw 'Select only one prior version.' }
-    $rcProduct="{5CF04E31-2720-4162-8D27-3DBEA86B2696}"
-    $rcMsi=Join-Path $artifacts "MoneyFlow-1.4.0-win-x64.msi"
-    $rcDigest="31FE4C38DADD29652793D42B11D0E405283ED31D467A8B4998711890AECC03F4"
-    $previousVersion='1.4.0'
+    $rcProduct="{E7188118-B2B5-4DCF-9E7D-90B4486484E4}"
+    $rcMsi=Join-Path $artifacts "MoneyFlow-1.4.1-win-x64.msi"
+    $rcDigest="DAE8130915219B66288333C2EC3A348505976876EBC0B549C0C00D2029913F40"
+    $previousVersion='1.4.1'
 }
 $upgradeTest=$UpgradeFromStable -or $UpgradeFromRC2
 $upgrade="{FE8BB45C-E93D-4875-B2B3-E0A280FF0205}"
@@ -58,7 +58,7 @@ function Test-MoneyFlowMsiMetadata([string]$Package,[string]$Code,[string]$Expec
         throw "Unexpected installer identity, version or scope in $Package."
     }
 }
-Test-MoneyFlowMsiMetadata $msi $product "1.4.1"
+Test-MoneyFlowMsiMetadata $msi $product "1.5.0"
 if ($upgradeTest) {
     Test-MoneyFlowPriorDigest
     Test-MoneyFlowMsiMetadata $rcMsi $rcProduct $previousVersion
@@ -98,7 +98,7 @@ function Test-MoneyFlowInstalledFiles {
     Test-MoneyFlowRegistration $product $rcProduct
     if ([IO.File]::ReadAllText($sentinel) -ne "retain") { throw "An unrelated user file changed." }
     $manifest=@(Get-ChildItem -LiteralPath $source -Recurse -File)
-    if($manifest.Count -ne 17) { throw "Unexpected distribution manifest." }
+    if($manifest.Count -ne 18) { throw "Unexpected distribution manifest." }
     foreach($entry in $manifest) {
         $path=Join-Path $target $entry.FullName.Substring($source.Length+1)
         if((Get-MoneyFlowHash $path) -ne (Get-MoneyFlowHash $entry.FullName)) { throw "Installed file mismatch $path" }

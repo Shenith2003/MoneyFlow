@@ -21,6 +21,7 @@ public sealed class CloudWorkspaceTests
         internal readonly Dictionary<string,(CloudFile File,byte[] Content)> Files = new();
         internal bool LoseAcknowledgement, Offline, Full;
         internal int Creates;
+        internal Action? BeforeCreate;
         internal readonly List<(string Id,string Hash)> Attempts = [];
         int allocated;
 
@@ -47,6 +48,9 @@ public sealed class CloudWorkspaceTests
             Online(ct);
             Attempts.Add((id,Convert.ToHexString(SHA256.HashData(content))));
             if (Full) throw new DriveException(DriveFailure.Quota);
+            var concurrent=BeforeCreate;
+            BeforeCreate=null;
+            concurrent?.Invoke();
             if (Files.TryGetValue(id,out var existing))
             {
                 if (existing.File.Name != name || !content.AsSpan().SequenceEqual(existing.Content))
@@ -247,6 +251,82 @@ public sealed class CloudWorkspaceTests
         Assert.Single(drive.Files);
         Assert.NotEmpty(drive.Attempts);
         Assert.All(drive.Attempts,a=>Assert.Equal(drive.Attempts[0],a));
+    }
+
+    [Fact]
+    public async Task TwoSimultaneousWritersRequireExplicitSelectionAndPreserveBothCopies()
+    {
+        var drive=new FakeDrive();
+        using var a=new CloudWorkspace(drive,Subject);
+        using var b=new CloudWorkspace(drive,Subject);
+        using var one=await a.OpenAsync(Password,Ct);
+        using var two=await b.OpenExistingAsync(Password,Ct);
+        one.CreateProfile("First",false);
+        two.CreateProfile("Second",false);
+        // Interleave writers after both observed the same head.
+        drive.BeforeCreate=()=>Save(b,two).GetAwaiter().GetResult();
+        var conflict=await Assert.ThrowsAsync<DriveException>(()=>Save(a,one));
+        Assert.Equal(DriveFailure.Conflict,conflict.Failure);
+        using var resolver=new CloudWorkspace(drive,Subject);
+        var latest=await resolver.VersionsAsync(Ct);
+        var choices=resolver.Heads(latest);
+        Assert.Equal(2,choices.Length);
+        await Assert.ThrowsAsync<DriveException>(()=>resolver.OpenExistingAsync(Password,Ct));
+        using var selected=await resolver.ReviewAsync(choices[0],Password,Ct);
+        using var chosen=await resolver.RestoreAsync(choices[0],choices,Password,Ct);
+        Assert.Equal(Assert.Single(selected.Profiles()).Name,Assert.Single(chosen.Profiles()).Name);
+        Assert.Single(resolver.Heads(await resolver.VersionsAsync(Ct)));
+        Assert.Equal(4,drive.Files.Count);
+        await Assert.ThrowsAsync<DriveException>(()=>resolver.RestoreAsync(choices[1],choices,Password,Ct));
+    }
+
+    [Fact]
+    public async Task AutomaticCommitPublishesBeforeVisibilityAndManualSyncRecoversAConfirmedTransfer()
+    {
+        var drive=new FakeDrive();
+        using var workspace=new CloudWorkspace(drive,Subject);
+        using var db=await workspace.OpenAsync(Password,Ct);
+        db.CommitCloud=image=>workspace.SaveAsync(image,Ct).GetAwaiter().GetResult();
+        var profile=db.CreateProfile("Profile",false);
+        var wallet=db.CreateAccount(new("Wallet",AccountKind.Wallet,profile,Created:Day),10_000);
+        var bank=db.CreateAccount(new("Bank",AccountKind.Current,profile,Created:Day));
+        drive.LoseAcknowledgement=true;
+        Assert.Throws<DriveException>(()=>db.Post(new(Kind.Transfer,wallet,1_000,Day,bank,Fee:20,Key:"one transfer")));
+        Assert.True(workspace.Pending);
+        Assert.Single(db.History());
+        drive.Offline=false;
+        using var incoming=await workspace.SyncAsync(Ct);
+        db.AdoptVerified(incoming);
+        Assert.Equal(2,db.History().Count);
+        Assert.Equal(8_980,db.Accounts().Single(x=>x.Id==wallet).Balance);
+        Assert.Equal(1_000,db.Accounts().Single(x=>x.Id==bank).Balance);
+        Assert.False(workspace.Pending);
+        Assert.True(await workspace.UpToDateAsync(Ct));
+        db.Verify();
+    }
+
+    [Fact]
+    public async Task RetentionAndExplicitEncryptedExportAreBoundToTheOriginalAccount()
+    {
+        var drive=new FakeDrive();
+        using var workspace=new CloudWorkspace(drive,Subject);
+        using var db=await workspace.OpenAsync(Password,Ct);
+        Populate(db);
+        for(int i=0;i<10;i++)
+        {
+            db.Set("check",i.ToString());
+            await Save(workspace,db);
+        }
+        Assert.Equal(8,drive.Files.Count);
+        Assert.Single(workspace.Heads(await workspace.VersionsAsync(Ct)));
+        var sealedCopy=workspace.ExportEncrypted(db.ExportImage());
+        using var other=new CloudWorkspace(drive,"a different subject");
+        Assert.Throws<InvalidDataException>(()=>other.ReadExport(sealedCopy,Password));
+        using var export=workspace.ReadExport(sealedCopy,workspace.RecoveryKey);
+        CheckBooks(export);
+        Assert.Equal("9",export.Get("check"));
+        sealedCopy[^1]^=1;
+        Assert.Throws<InvalidDataException>(()=>workspace.ReadExport(sealedCopy,Password));
     }
 
     [Fact]

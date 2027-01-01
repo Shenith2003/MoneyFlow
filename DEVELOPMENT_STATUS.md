@@ -2,6 +2,9 @@
 
 ## Google Drive development
 
+- The 1.5.0 preview adds the Google setup screen, encrypted migration with a separate consent step, save verification, version selection, recovery, encrypted export and device switching. Existing local workspaces stay separate. The 54 focused cloud tests passed, including a same-parent write race, retry after lost confirmation, retention and cross-account export rejection.
+- A Windows 11 WPF test posted an expense through the in-memory publication callback, reopened the simulated remote copy and verified the wallet total. The English and Sinhala sign-in screens were inspected. The regular desktop checks also passed. No real Google project or test account was supplied. The preview has no public release approval.
+
 - The first 51 synthetic cloud tests passed on Windows 11, including mock OAuth and Drive responses, encrypted token storage, in-memory SQLite, encrypted snapshot restore, conflict and retry cases. No real Google access or financial records were used. Google Console configuration and an authorized end-to-end test remain open.
 
 ## MoneyFlow 1.4.1 internal audit

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
     <Deterministic>true</Deterministic>
-    <Version>1.4.1</Version>
+    <Version>1.5.0</Version>
     <MoneyFlowRuntimeVersion>10.0.16</MoneyFlowRuntimeVersion>
     <NuGetAuditMode>all</NuGetAuditMode>
     <WarningsAsErrors>$(WarningsAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsAsErrors>

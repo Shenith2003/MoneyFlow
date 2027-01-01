@@ -17,7 +17,7 @@ function Read-MoneyFlowDigest([System.IO.Stream]$Stream) {
 
 # Allow only the published program, user-facing documentation and schema references.
 $allowed=@("MoneyFlow.exe","README.md","ARCHITECTURE.md","CHANGELOG.md","DEVELOPMENT_STATUS.md",
-    "docs/WindowsHello.md","THIRD_PARTY_NOTICES.md","docs/Backup.md","docs/Imports.md","docs/Installation.md","docs/Ledger.md","docs/Planning.md","docs/UserGuide.md",
+    "docs/WindowsHello.md","docs/GoogleDrive.md","THIRD_PARTY_NOTICES.md","docs/Backup.md","docs/Imports.md","docs/Installation.md","docs/Ledger.md","docs/Planning.md","docs/UserGuide.md",
     "MoneyFlow.Infrastructure/Migrations/001Ledger.sql","MoneyFlow.Infrastructure/Migrations/002Profiles.sql","MoneyFlow.Infrastructure/Migrations/003JournalTools.sql","MoneyFlow.Infrastructure/Plans.cs")
 foreach ($entry in $allowed) {
     if (!(Test-Path -LiteralPath (Join-Path $out $entry) -PathType Leaf)) { throw "Missing file $entry" }
