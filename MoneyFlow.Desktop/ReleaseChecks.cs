@@ -60,8 +60,12 @@ public partial class MainWindow
         var prior = Db.History().Count;
         SubmitSampleForm(() => EntryForm(new(Kind.Expense, wallet, 0, when, Category: "Food / Lunch")), window =>
         {
-            T FieldByName<T>(string key) where T : FrameworkElement => CheckControls<T>(window)
-                .Single(control => AutomationProperties.GetName(control) == Local(key));
+            T FieldByName<T>(string key) where T : Control
+            {
+                var field = CheckControls<T>(window).Single(control => AutomationProperties.GetName(control) == Local(key));
+                RequireTabTarget(field, Local(key));
+                return field;
+            }
             FieldByName<TextBox>("Amount").Text = "123.45";
             FieldByName<TextBox>("Description").Text = "Lunch · දිවා ආහාරය";
             var status = FieldByName<ComboBox>("Status / save as");

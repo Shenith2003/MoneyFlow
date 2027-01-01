@@ -102,7 +102,7 @@ public partial class MainWindow
                 using var file=File.Create(Path.Combine(root,name+".png"));encoder.Save(file);
             }
             Welcome();await Capture("Welcome");
-            foreach(var p in Pages){Go(p.Key);await Capture(p.Key);}
+            foreach(var p in Pages){Go(p.Key);await Capture(p.Key);CheckDisplayLayouts(root);}
             foreach(var name in ReportNames){ report=name;Go("Reports");await pageReady;UpdateLayout();}
             ExerciseDialogs();
             Db.Verify();CheckReportPdf(root);
@@ -110,7 +110,7 @@ public partial class MainWindow
             Db.Set("theme","Dark");Db.Set("language","සිංහල");vm.Load();ApplyTheme();
             Width=1050;Height=740;Go("Dashboard");await Capture("Sinhala");
             if(!dark||!Sinhala)throw new Exception("Language or theme was not applied.");
-            foreach(var p in Pages){Go(p.Key);await Capture("si-"+p.Key);}
+            foreach(var p in Pages){Go(p.Key);await Capture("si-"+p.Key);CheckDisplayLayouts(root);}
             foreach(var name in ReportNames){report=name;Go("Reports");await pageReady;UpdateLayout();}
             ExerciseDialogs();
             await ExerciseHistoricalRecovery();
@@ -119,7 +119,7 @@ public partial class MainWindow
             vm.Private=true;Go("Dashboard");await pending;await Capture("Privacy");
             if(Body.Children.Count!=1||nav.Content!=null||headerHost.Child!=null)throw new Exception("Private view revealed financial details.");
             if(Money(1000).Contains("10"))throw new Exception("Privacy masking failed.");
-            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • bilingual draft and cash counter submissions • regional statements, savings reversals and currency exchange • privacy • dark and light");
+            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • {layoutsChecked} logical display layouts at 125% and 150% • keyboard and accessibility labels • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • bilingual draft and cash counter submissions • regional statements, savings reversals and currency exchange • privacy • dark and light");
             System.Windows.Application.Current.Shutdown(0);
         }
         catch(Exception ex){File.WriteAllText(Path.Combine(root,"result.txt"),ex.ToString());System.Windows.Application.Current.Shutdown(1);}

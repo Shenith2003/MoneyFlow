@@ -117,6 +117,9 @@ public sealed class SessionSecurityTests
     [InlineData(ConsentStatus.DisabledByPolicy)]
     [InlineData(ConsentStatus.Busy)]
     [InlineData(ConsentStatus.Verified)]
+    [InlineData(ConsentStatus.Denied)]
+    [InlineData(ConsentStatus.Cancelled)]
+    [InlineData((ConsentStatus)999)]
     public async Task OnlyAvailabilityAllowsAPromptAndCannotUnlockByItself(ConsentStatus availability)
     {
         var platform = new Adapter { Available = () => Task.FromResult(availability) };
@@ -131,6 +134,9 @@ public sealed class SessionSecurityTests
     [InlineData(ConsentStatus.Available)]
     [InlineData(ConsentStatus.Busy)]
     [InlineData(ConsentStatus.Verified)]
+    [InlineData(ConsentStatus.DisabledByPolicy)]
+    [InlineData(ConsentStatus.NotConfigured)]
+    [InlineData((ConsentStatus)999)]
     public async Task OnlyAnExplicitlyVerifiedResultCanUnlock(ConsentStatus result)
     {
         var platform = new Adapter { Result = () => Task.FromResult(result) };
@@ -149,6 +155,55 @@ public sealed class SessionSecurityTests
         Assert.Equal(ConsentStatus.Unavailable, await unavailable.RequestAsync(true, 1, "Unlock"));
         Assert.Equal(ConsentStatus.Cancelled, await cancelled.RequestAsync(true, 1, "Unlock"));
         Assert.Equal(ConsentStatus.Unavailable, await failure.RequestAsync(true, 1, "Unlock"));
+    }
+
+    [Fact]
+    public async Task AvailabilityCheckIsReadOnlyAndRecheckedBeforeConsent()
+    {
+        var status = ConsentStatus.Available;
+        var platform = new Adapter { Available = () => Task.FromResult(status) };
+        var broker = new WindowsConsent(platform);
+        Assert.Equal(ConsentStatus.Available, await broker.CheckAsync());
+        Assert.Equal(0, platform.Requests);
+        status = ConsentStatus.DisabledByPolicy;
+        Assert.Equal(ConsentStatus.DisabledByPolicy, await broker.RequestAsync(true, 888, "Unlock"));
+        Assert.Equal(2, platform.Checks);
+        Assert.Equal(0, platform.Requests);
+    }
+
+    [Fact]
+    public async Task InterruptedAvailabilityCheckDoesNotStartConsentOrPreventLaterChecks()
+    {
+        var ready = new TaskCompletionSource<ConsentStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var platform = new Adapter { Available = () => ready.Task };
+        var broker = new WindowsConsent(platform);
+        var pending = broker.RequestAsync(true, 888, "Unlock");
+        Assert.Equal(ConsentStatus.Busy, await broker.RequestAsync(true, 999, "Unlock"));
+        Assert.Equal(1, platform.Checks);
+        ready.SetCanceled();
+        Assert.Equal(ConsentStatus.Unavailable, await pending);
+        Assert.Equal(0, platform.Requests);
+        ready = new TaskCompletionSource<ConsentStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ready.SetResult(ConsentStatus.Available);
+        Assert.Equal(ConsentStatus.Verified, await broker.RequestAsync(true, 777, "Unlock"));
+        Assert.Equal((nint)777, platform.Owner);
+        Assert.Equal(1, platform.Requests);
+    }
+
+    [Fact]
+    public async Task VerificationErrorRequiresAnExplicitNewRequest()
+    {
+        bool first = true;
+        var platform = new Adapter { Result = () => first
+            ? Task.FromException<ConsentStatus>(new InvalidOperationException())
+            : Task.FromResult(ConsentStatus.Verified) };
+        var broker = new WindowsConsent(platform);
+        Assert.Equal(ConsentStatus.Unavailable, await broker.RequestAsync(true, 123, "Unlock"));
+        first = false;
+        Assert.Equal(ConsentStatus.Denied, await broker.RequestAsync(false, 123, "Unlock"));
+        Assert.Equal(1, platform.Requests);
+        Assert.Equal(ConsentStatus.Verified, await broker.RequestAsync(true, 123, "Unlock"));
+        Assert.Equal(2, platform.Requests);
     }
 
     [Fact]
@@ -177,6 +232,23 @@ public sealed class SessionSecurityTests
         Assert.False(session.Record(120_101, 60));
         session.Reset(120_102);
         Assert.True(session.Record(120_103, 1));
+    }
+
+    [Fact]
+    public void EverySupportedIdleIntervalLocksAtItsDeadlineAndStaysLockedUntilReset()
+    {
+        foreach (int minutes in SessionTimeout.Minutes)
+        {
+            const long start = 9_000_000_000L;
+            var deadline = start + minutes * 60_000L;
+            var session = new SessionTimeout(start);
+            Assert.False(session.Expired(deadline - 1, minutes));
+            Assert.True(session.Expired(deadline, minutes));
+            Assert.False(session.Record(deadline, 60));
+            Assert.True(session.Expired(deadline + 1, 60));
+            session.Reset(deadline + 2);
+            Assert.True(session.Record(deadline + 3, minutes));
+        }
     }
 
     [Fact]

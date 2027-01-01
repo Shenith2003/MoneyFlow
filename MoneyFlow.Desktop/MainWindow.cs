@@ -44,7 +44,9 @@ public partial class MainWindow : Window
         vm=new(Db); DataContext=vm;
         Title = demo ? "MoneyFlow   •   Sample workspace" : "MoneyFlow";
         Width=Math.Min(1440,SystemParameters.WorkArea.Width); Height=Math.Min(950,SystemParameters.WorkArea.Height);
-        MinWidth=940; MinHeight=600; WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        MinWidth=Math.Min(940,SystemParameters.WorkArea.Width);
+        MinHeight=Math.Min(600,SystemParameters.WorkArea.Height);
+        WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI, Nirmala UI"); FontSize=14;
         UseLayoutRounding=true; TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
         navHost.Width=230; navHost.Child=nav; navHost.BorderThickness=new Thickness(0,0,1,0);
@@ -52,7 +54,7 @@ public partial class MainWindow : Window
         DockPanel.SetDock(headerHost,Dock.Top); main.Children.Add(headerHost);
         Body.Margin=new Thickness(28,6,28,30);
         content.Content=Body; main.Children.Add(content); Content=main;
-        SizeChanged+=(_,_)=>{ navHost.Width=ActualWidth<1150 ? 202 : 230; Body.Margin=new Thickness(ActualWidth<1150?18:28,6,ActualWidth<1150?18:28,30); };
+        SizeChanged+=(_,_)=>ApplyWorkspaceSpacing(ActualWidth);
         PreviewKeyDown+=(_,e)=>{
             if(Keyboard.Modifiers!=ModifierKeys.Control || Db.Profiles().Count==0) return;
             if(Private && e.Key is not (Key.H or Key.L))return;
@@ -60,6 +62,12 @@ public partial class MainWindow : Window
                 Key.L when HasLock=>LockSession, _=>null};
             if(act!=null){ e.Handled=true; Safe(act); }
         };
+    }
+    void ApplyWorkspaceSpacing(double width)
+    {
+        navHost.Width=width<1000 ? 178 : width<1150 ? 202 : 230;
+        var edge=width<1000 ? 12 : width<1150 ? 18 : 28;
+        Body.Margin=new Thickness(edge,6,edge,30);
     }
     internal bool Start(StartupTicket? ticket)
     {
@@ -159,9 +167,11 @@ public partial class MainWindow : Window
         var profiles=Db.Profiles();
         var options=new List<object>{Tr("All profiles","සියලු පැතිකඩ")}; options.AddRange(profiles);
         var picker=SizeTo(Pick(options,profiles.FirstOrDefault(p=>p.Id==ProfileId)),145);
+        System.Windows.Automation.AutomationProperties.SetName(picker,Local("Profile"));
         picker.SelectionChanged+=(_,_)=>{vm.ProfileId=(picker.SelectedItem as Profile)?.Id;vm.AccountId=null;Safe(Refresh);};
         var currencies=Db.Accounts().Select(a=>a.Currency).Append(Db.Get("currency","LKR")).Append(Currency).Distinct().Order().ToArray();
         var code=Pick(currencies,Currency); code.MinWidth=78;
+        System.Windows.Automation.AutomationProperties.SetName(code,Local("Currency"));
         code.SelectionChanged+=(_,_)=>{vm.Currency=(string)code.SelectedItem;vm.AccountId=null;Safe(Refresh);};
         var right=Row(picker,code,GlyphButton(Private?"\uE890":"\uE7B3",Tr("Hide or show amounts","මුදල් සඟවන්න හෝ පෙන්වන්න")+"  Ctrl+H",HideAmounts));
         if(HasLock) Append(right,[GlyphButton("\uE72E","Lock   Ctrl+L",LockSession)],0,8);
@@ -194,6 +204,7 @@ public partial class MainWindow : Window
         string[] periods=["Today","This week","This month","This year","Custom range"];
         string[] local=Sinhala?["අද","මෙම සතිය","මෙම මාසය","මෙම වසර","කාල පරාසය"]:periods;
         var span=Pick(local,local[Array.IndexOf(periods,vm.Period)]);
+        System.Windows.Automation.AutomationProperties.SetName(span,Tr("Period","කාල සීමාව"));
         span.SelectionChanged+=(_,_)=>Safe(()=>{
             var key=periods[span.SelectedIndex];
             if(key=="Custom range")
@@ -208,6 +219,7 @@ public partial class MainWindow : Window
         });
         var accounts=Db.Accounts().Where(a=>(ProfileId==null||a.ProfileId==ProfileId)&&a.Currency==Currency).ToArray();
         var choice=SizeTo(Pick(new object[]{Tr("All accounts","සියලු ගිණුම්")}.Concat(accounts),accounts.FirstOrDefault(a=>a.Id==vm.AccountId)),174);
+        System.Windows.Automation.AutomationProperties.SetName(choice,Local("Account"));
         choice.SelectionChanged+=(_,_)=>{ vm.AccountId=(choice.SelectedItem as Account)?.Id; Safe(Refresh); };
         var row=Row(span,choice);
         if(vm.Period=="Custom range") Append(row,[Txt(DateLabel(From)+" – "+DateLabel(To),12,Muted)],0,10);

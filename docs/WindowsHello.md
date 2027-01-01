@@ -26,3 +26,5 @@ MoneyFlow stores its app credential verifier and the Hello choice in the Windows
 ## Acceptance checks
 
 Use an isolated test profile. Test Windows 10 fallback, Windows 11 with and without Hello configured, successful verification, cancelling, disabling Hello, changing credentials, submitting the first click after an idle interval, and closing the unlock prompt. Automated tests use a controlled consent adapter. They cannot verify an actual sensor or device policy.
+
+From the source checkout, run `./scripts/Check-WindowsHello.ps1` to check availability without a verification prompt. With a consenting user at the device, run `dotnet run --project tools/HelloProbe -c Release -- --interactive` to request one real Windows verification using the same desktop broker. The probe opens no ledger and does not change lock settings. Exit code zero means that Windows returned Verified. Cancellation or failure is a nonzero exit.

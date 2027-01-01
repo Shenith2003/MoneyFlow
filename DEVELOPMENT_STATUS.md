@@ -1,6 +1,11 @@
 # Development status
 
-## MoneyFlow 1.1.0 RC2 for Windows x64
+## Windows release validation
+
+- Added ten lock and consent checks for a total of 169 passing automated tests with no skips. A separate interactive Windows Hello check using the application broker returned Verified on Windows 11 build 26300. The check did not open a financial workspace.
+- Two isolated process interruption runs with `scripts/Test-InterruptedWrite.ps1` verified rollback, preservation of committed records and receipts, retry handling and recovery from archives. These runs do not simulate physical power loss.
+
+### Changes through 1.1.0 RC2
 
 - Pinned the self-contained app host, .NET runtime, desktop runtime, SQLite provider and Windows data protection package to 10.0.16. NuGet audit failures and reported advisories now fail the build.
 - Added session configuration checks, refusal to overwrite stale settings and additional accounting acceptance checks. All 159 tests passed. Windows smoke submitted a draft and cash count, verified rendered statements and exercised two languages and non-US regional formats.
@@ -23,14 +28,14 @@ The release candidate is ready for evaluation with isolated records. Production 
 
 ### Verification
 
-- The Release build finished without warnings or errors. All 159 tests passed with no skips, including a failed first-run setup followed by a clean retry. The automated suite covers financial invariants, import matching, posting retries, encrypted migration and restore, receipt integrity, localization, consent handling and idle timeouts. A separate interrupted-write fixture recovered all committed records. [Ledger measurements](docs/Ledger.md) cover 10,000 journals.
+- The Release build finished without warnings or errors. All 169 tests passed with no skips, including a failed first-run setup followed by a clean retry. The automated suite covers financial invariants, import matching, posting retries, encrypted migration and restore, receipt integrity, localization, consent handling and idle timeouts. A separate interrupted-write fixture recovered all committed records. [Ledger measurements](docs/Ledger.md) cover 10,000 journals.
 - Windows smoke runs on an isolated database rendered 17 pages and 22 reports in English and Sinhala, cancelled 16 dialogs and checked privacy during a pending register read. Tests include receipt recovery from a historical period, DPAPI settings integrity, direct multi-page PDF and local OCR of a generated English receipt. The published self-contained executable passed the same checks.
 - NuGet reported no known vulnerable direct or transitive packages from the configured source. The [distribution notices](THIRD_PARTY_NOTICES.md) identify shipped dependencies. Restore previously retained a stale provider and the app refused to open. The build now forces dependency resolution and requires a fresh smoke result.
-- Visual checks covered both themes, a narrow layout and selected forms. The sample two-page PDF was inspected for Sinhala text, page breaks and row coverage.
+- Visual checks covered both themes, a narrow layout and selected forms. The desktop smoke check passed 136 logical layouts across two languages, 125% and 150% scaling, 1366×768 and 1920×1080, including keyboard and accessible-name checks on primary controls. This simulates sizing without changing Windows display settings. The sample two-page PDF was inspected for Sinhala text, page breaks and row coverage.
 
 ### Production acceptance still required
 
-1. Test on clean Windows 10 and Windows 11 systems, different display scales, regional settings, accessibility tools and provisioned [Windows Hello](docs/WindowsHello.md) hardware. No live Windows PIN or biometric challenge was performed.
+1. Test on clean Windows 10 and Windows 11 systems, different display scales, regional settings, accessibility tools and provisioned [Windows Hello](docs/WindowsHello.md) hardware. Test Windows Hello enrollment and fallback under different device policies.
 2. Exercise printer drivers, notification delivery, alternate backup drives and interruption during real device removal or power loss. Verify representative bank files and independently reconcile statements and reports with an accountant.
 3. Obtain independent security and recovery review. This evaluation binary is unsigned. The packaging script supports a trusted signing certificate and timestamp server. No code-signing certificate was available in this environment.
 
