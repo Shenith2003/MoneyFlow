@@ -49,7 +49,11 @@ public sealed class StorageSecurityAuditTests : IDisposable
     [InlineData("UPDATE CashCountItems SET Value=500, Quantity=8")]
     [InlineData("DROP TRIGGER AccountOpening")]
     [InlineData("DROP TRIGGER NoAuditDelete")]
-    [InlineData("INSERT INTO PlanningSchema VALUES (2)")]
+    [InlineData("INSERT INTO PlanningSchema VALUES (3)")]
+    [InlineData("DELETE FROM PlanningSchema WHERE Version=2")]
+    [InlineData("DROP TABLE BillAmounts")]
+    [InlineData("DROP TABLE DebtContacts")]
+    [InlineData("ALTER TABLE Plans DROP COLUMN Provider")]
     [InlineData("INSERT INTO JournalToolsSchema VALUES (2)")]
     public void InAppCheckAndBackupAgreeOnDamagedOrUnsupportedData(string statement)
     {

@@ -23,7 +23,14 @@ public partial class MainWindow
         ?? throw new ArgumentException(Tr("Choose an active account in the same profile and currency.","එම පැතිකඩ සහ මුදල් ඒකකය සහිත සක්‍රිය ගිණුමක් තෝරන්න."));
     static string PlanValue(long amount) => (amount / 100m).ToString("0.00", CultureInfo.InvariantCulture);
     static string PlanKey() => Guid.NewGuid().ToString("N");
-    static readonly Cycle[] BillPeriods = [Cycle.Once, Cycle.Weekly, Cycle.Monthly, Cycle.Quarterly, Cycle.Yearly, Cycle.Daily];
+    static readonly Cycle[] BillPeriods = [Cycle.Once, Cycle.Weekly, Cycle.Monthly, Cycle.Quarterly, Cycle.Yearly, Cycle.Daily, Cycle.CustomDays];
+    static readonly string[] Providers = ["", "KOKO Pay", "Mint Pay", "PayZy", "Other"];
+    string ProviderLabel(string name) => name switch
+    {
+        "" => Tr("Regular bill or subscription","සාමාන්‍ය බිල්පතක් හෝ දායකත්වයක්"),
+        "Other" => Tr("Other installments","වෙනත් වාරික"),
+        _ => name
+    };
     ComboBox PlanProfiles() => Pick(Db.Profiles().Where(p => ProfileId == null || p.Id == ProfileId).ToList());
     List<Account> PlanSources(long profile, bool card = false) =>
         Accounts().Where(a => a.ProfileId == profile && a.Currency == Currency &&
@@ -49,7 +56,8 @@ public partial class MainWindow
         Add(Apart(Stack(Heading(Tr("Subscription costs","දායකත්ව වියදම්")),
                 Txt($"{Money(checked((long)decimal.Round(annual / 12)))} / {Tr("month","මාසය")}   ·   " +
                     $"{Money(checked((long)decimal.Round(annual)))} / {Tr("year","වසර")}   ·   {Tr("Current run rate","වත්මන් අනුපාතය")}",14,Muted)),
-            Btn(Tr("New bill","නව බිල්පත"), NewBill,true)));
+            Row(Btn(Tr("Installments","වාරික"), () => EditBill(null, true)),
+                Btn(Tr("New bill","නව බිල්පත"), NewBill,true))));
         if (plans.Count == 0)
             Add(Empty(Tr("No scheduled payments","ගෙවීම් සැලසුම් කර නැත"),
                 Tr("Set a due date for a bill or subscription. Record each payment when money changes hands.",
@@ -60,39 +68,94 @@ public partial class MainWindow
             var status = PlanState(next?.Status(today) ?? (p.Active ? "Paid" : "Cancelled"));
             var buttons = new List<UIElement>();
             if (next != null) buttons.Add(Btn(Tr("Record payment","ගෙවීම සටහන් කරන්න"), () => PayCycle(next),true));
+            if (p.Active) buttons.Add(Btn(Tr("Edit","සංස්කරණය"), () => EditBill(p)));
             buttons.Add(Btn(Tr("Schedule & history","කාලසටහන සහ ඉතිහාසය"), () => BillHistory(p)));
             if (p.Active && (next != null || p.Schedule.Cycle != Cycle.Once))
                 buttons.Add(Btn(Tr("Cancel schedule","සැලසුම අවලංගු කරන්න"), () => ClosePlan(p)));
-            Add(Card(Stack(Apart(Heading(p.Name), Pill(status, next?.Date < today ? Bad : Good)),
-                Txt($"{PlanProfileName(p)}   ·   {PlanTypeName(p.Type)}   ·   {FrequencyName(p.Schedule.Cycle)}   ·   {Money(p.Schedule.Amount)}",14,Muted),
-                next == null ? Txt($"{Tr("Paid in total","ගෙවූ මුළු මුදල")}  {Money(payments.Where(x => x.PlanId == p.Id && !x.Reversed).Sum(x => x.Amount))}") :
-                    Txt($"{Tr("Due","නියමිත දිනය")}  {DateLabel(next.Date)}     ·     {Tr("Remaining","ඉතිරිය")}  {Money(next.Remaining)}",16),
-                Row(buttons.ToArray()))));
+            var kind = p.InstallmentPlan ? $"{ProviderLabel(p.Provider)}   ·   {p.Installments} {Tr("installments","වාරික")}" : PlanTypeName(p.Type);
+            var frequency = p.Schedule.Cycle == Cycle.CustomDays
+                ? Tr($"Every {p.Schedule.Interval} days",$"දින {p.Schedule.Interval}කට වරක්") : FrequencyName(p.Schedule.Cycle);
+            var totalPaid = payments.Where(x => x.PlanId == p.Id && !x.Reversed).Sum(x => x.Amount);
+            var details = Stack(Apart(Heading(p.Name), Pill(status, next?.Date < today ? Bad : Good)),
+                Txt($"{PlanProfileName(p)}   ·   {kind}   ·   {frequency}   ·   {Money(p.Schedule.Amount)}",14,Muted));
+            if (p.InstallmentPlan)
+                Append(details,[Txt(Tr("Purchase balance","මිලදී ගැනීමේ ඉතිරිය")+"   "+Money(p.Schedule.Amount-totalPaid),15)],8,0);
+            Append(details,[next == null ? Txt($"{Tr("Paid in total","ගෙවූ මුළු මුදල")}  {Money(totalPaid)}") :
+                Txt($"{Tr("Due","නියමිත දිනය")}  {DateLabel(next.Date)}   ·   {Money(next.Amount)}   ·   {Tr("Remaining","ඉතිරිය")}  {Money(next.Remaining)}",16),
+                Row(buttons.ToArray())],12,0);
+            Add(Card(details));
         }
     }
 
-    void NewBill()
+    void NewBill() => EditBill(null);
+
+    void EditBill(Plan? bill, bool installments = false)
     {
-        var name = Box();
+        var name = Box(bill?.Name ?? "");
         var owner = PlanProfiles();
-        var category = Box(Tr("Bills","බිල්පත්"));
-        var amount = Box();
-        var start = Day();
-        var end = Day(); end.SelectedDate = null;
-        var cycle = FrequencyPicker(BillPeriods,Cycle.Monthly);
-        var subscription = Check(Tr("Subscription","දායකත්වය"),false);
-        var reminder = Check(Tr("Remind me","සිහිපත් කරන්න"),true);
-        var notes = Box();
-        if (Dialog(Tr("New bill or subscription","නව බිල්පතක් හෝ දායකත්වයක්"),Stack(
+        bool recorded = bill != null && Plans.HasBillAmounts(bill.Id);
+        if (bill != null) owner.SelectedItem = owner.Items.Cast<Profile>().Single(x => x.Id == bill.ProfileId);
+        owner.IsEnabled = !recorded;
+        var category = Box(bill?.Category ?? Tr("Bills","බිල්පත්"));
+        var amount = Box(bill == null ? "" : PlanValue(bill.Schedule.Amount));
+        var start = Day(bill?.Schedule.Start);
+        var end = Day(); end.SelectedDate = bill?.Schedule.End;
+        var cycle = FrequencyPicker(BillPeriods,bill?.Schedule.Cycle ?? Cycle.Monthly);
+        var interval = Box((bill?.Schedule.Cycle == Cycle.CustomDays ? bill.Schedule.Interval : 14).ToString());
+        var intervalField = Field(Tr("Every (days)","දින ගණන"),interval);
+        var subscription = Check(Tr("Subscription","දායකත්වය"),bill?.Type == PlanType.Subscription);
+        var reminder = Check(Tr("Remind me","සිහිපත් කරන්න"),bill?.Reminder ?? true);
+        var notes = Box(bill?.Notes ?? "");
+        var providers = recorded ? Providers.Where(x => (x != "") == bill!.InstallmentPlan).ToArray() : Providers;
+        var provider = Pick(providers.Select(ProviderLabel).ToArray(), ProviderLabel(bill?.Provider ?? (installments ? "KOKO Pay" : "")));
+        var count = Box((bill?.InstallmentPlan == true ? bill.Installments : 3).ToString());
+        var countField = Field(Tr("Number of installments","වාරික ගණන"),count);
+        var endField = Field(Tr("End date, optional","අවසන් දිනය (විකල්ප)"),end);
+        var price = Field("",amount);
+        var preview = Txt("",13,Muted);
+        bool Finite() => providers[provider.SelectedIndex] != "";
+        void Update()
+        {
+            bool finite = Finite();
+            var label = (finite ? Tr("Total purchase price","මුළු මිල") : Tr("Usual bill amount","සාමාන්‍ය බිල් මුදල")) + $" · {Currency}";
+            ((TextBlock)((Panel)price).Children[0]).Text = label;
+            System.Windows.Automation.AutomationProperties.SetName(amount, label);
+            countField.Visibility = finite ? Visibility.Visible : Visibility.Collapsed;
+            endField.Visibility = subscription.Visibility = finite ? Visibility.Collapsed : Visibility.Visible;
+            intervalField.Visibility = BillPeriods[cycle.SelectedIndex] == Cycle.CustomDays ? Visibility.Visible : Visibility.Collapsed;
+            preview.Text = finite
+                ? Tr("Enter the agreed total and interval. Rounding differences go to earlier installments. Payments are recorded manually.",
+                    "එකඟ වූ මුළු මිල සහ වාර පරතරය ඇතුළත් කරන්න. බෙදීමේදී ඉතිරි වන ශත මුල් වාරිකවලට එකතු වේ. ගෙවීම් ඔබම සටහන් කරන්න.")
+                : Tr("Enter each actual bill total when recording payment. Previously recorded invoices keep their dates and amounts.",
+                    "ගෙවීම් සටහන් කරන විට අදාළ බිල්පතේ මුළු මුදල ඇතුළත් කරන්න. පෙර සටහන් කළ බිල්පත්වල දින සහ මුදල් නොවෙනස්ව පවතී.");
+        }
+        provider.SelectionChanged += (_,_) => Update();
+        cycle.SelectionChanged += (_,_) => Update();
+        Update();
+        string title = bill != null ? Tr("Edit payment schedule","ගෙවීම් සැලසුම සංස්කරණය")
+            : installments ? Tr("New installment plan","නව වාරික සැලසුම") : Tr("New bill or subscription","නව බිල්පතක් හෝ දායකත්වයක්");
+        if (Dialog(title,Stack(
+            Field(Tr("Payment plan","ගෙවීම් සැලසුම"),provider),
             Field(Tr("Name","නම"),name), Pair(Field(Tr("Profile","පැතිකඩ"),owner),Field(Tr("Category","කාණ්ඩය"),category)),
-            Pair(Field(Tr("Amount","මුදල") + $" · {Currency}",amount),Field(Tr("Repeats","නැවත"),cycle)),
-            Pair(Field(Tr("First due date","පළමු නියමිත දිනය"),start),Field(Tr("End date, optional","අවසන් දිනය (විකල්ප)"),end)),
+            Pair(price,Field(Tr("Repeats","නැවත"),cycle)),intervalField,
+            Pair(Field(Tr("First due date","පළමු නියමිත දිනය"),start),Stack(endField,countField)),
             Field(Tr("Notes","සටහන්"),notes), Row(subscription,reminder),
-            Txt(Tr("This creates a schedule. Confirm actual payments separately.",
-                "මෙය කාලසටහනක් සාදයි. ගෙවීම් වෙනම තහවුරු කරන්න."),13,Muted)),() =>
-            Plans.Add(new(subscription.IsChecked == true ? PlanType.Subscription : PlanType.Bill,
-                name.Text, PlanOwner(owner), Currency, new(PlanDate(start), Amount(amount), BillPeriods[cycle.SelectedIndex], end.SelectedDate),
-                [], category.Text, notes.Text, reminder.IsChecked == true)))) Refresh();
+            preview),() =>
+        {
+            bool finite = Finite();
+            var repeats = BillPeriods[cycle.SelectedIndex];
+            int days = 1, parts = 0;
+            if (repeats == Cycle.CustomDays && (!int.TryParse(interval.Text,out days) || days is < 1 or > 3650))
+                throw new ArgumentException(Tr("Enter an interval of 1 to 3650 days.","දින 1 සිට 3650 දක්වා පරතරයක් ඇතුළත් කරන්න."));
+            if (finite && (repeats == Cycle.Once || !int.TryParse(count.Text,out parts) || parts is < 2 or > 120))
+                throw new ArgumentException(Tr("Select a repeating interval and 2 to 120 installments.","නැවත සිදුවන පරතරයක් සහ වාරික 2 සිට 120 දක්වා තෝරන්න."));
+            var plan = new Plan(!finite && subscription.IsChecked == true ? PlanType.Subscription : PlanType.Bill,
+                name.Text, PlanOwner(owner), Currency, new(PlanDate(start), Amount(amount), repeats, finite ? null : end.SelectedDate,days),
+                [], category.Text, notes.Text, reminder.IsChecked == true, Id: bill?.Id ?? 0,
+                Provider: providers[provider.SelectedIndex], Installments: parts, Revision: bill?.Revision ?? 0);
+            if (bill == null) Plans.Add(plan);
+            else Plans.EditBill(plan);
+        },width:590)) Refresh();
     }
 
     void PayBill()
@@ -117,21 +180,39 @@ public partial class MainWindow
         var payments = planner.Payments().Where(p => p.PlanId == plan.Id).ToList();
         var last = DateTime.Today.AddMonths(12);
         if (plan.Schedule.Start > last) last = plan.Schedule.Start;
+        if (plan.InstallmentPlan)
+            last = plan.Schedule.Until(DateTime.MaxValue).Take(plan.Installments).Last().Due;
+        if (payments.Count > 0 && payments.Max(p => p.Due) > last) last = payments.Max(p => p.Due);
         var cycles = planner.Cycles(plan,last,payments).Reverse().ToList();
         var next = planner.Unpaid(plan,payments);
         var due = Pick(cycles, next);
         var rows = Stack(Txt(plan.Notes,14,Muted));
+        bool changed = false;
         if (cycles.Count > 0)
         {
             var status = Txt("");
             void UpdateStatus()
             {
                 if (due.SelectedItem is BillCycle b)
-                    status.Text = $"{PlanState(b.Status(DateTime.Today))}   ·   {Tr("Remaining","ඉතිරිය")}  {Money(b.Remaining)}";
+                    status.Text = $"{PlanState(b.Status(DateTime.Today))}   ·   {Money(b.Amount)}   ·   {Tr("Paid","ගෙවා ඇත")}  {Money(b.Paid)}   ·   {Tr("Remaining","ඉතිරිය")}  {Money(b.Remaining)}";
             }
             due.SelectionChanged += (_,_) => UpdateStatus();
             UpdateStatus();
             Append(rows,[Field(Tr("Installment through","වාරික අවසන් දිනය") + " " + DateLabel(last),due), status],12,0);
+            if (plan.Active)
+                Append(rows,[Row(Btn(Tr("Change this bill total","මෙම බිල්පතේ මුදල වෙනස් කරන්න"),() =>
+                {
+                    if (due.SelectedItem is not BillCycle selected) return;
+                    var price = Box(PlanValue(selected.Amount));
+                    if (Dialog(DateLabel(selected.Date), Stack(Field(Tr("Bill total","බිල්පතේ මුළු මුදල") + $" · {Currency}", price),
+                        Txt(Tr("Payments stay unchanged. An outstanding balance will reopen the bill.",
+                            "ගෙවීම් වෙනස් නොවේ. ඉතිරියක් ඇත්නම් බිල්පත නැවත විවෘත වේ."),13,Muted)),
+                        () => planner.ChangeBillTotal(selected, Amount(price))))
+                    {
+                        changed = true;
+                        Window.GetWindow(due).DialogResult = false;
+                    }
+                }))],8,0);
         }
         Append(rows,[RuleLine(), Heading(Tr("Linked payments","සම්බන්ධ කළ ගෙවීම්"))],12,0);
         if (payments.Count == 0) Append(rows,[Txt(Tr("No payments yet","තවමත් ගෙවීම් නැත"),14,Muted)],12,0);
@@ -143,6 +224,7 @@ public partial class MainWindow
                 if (due.SelectedItem is not BillCycle { Remaining: > 0 }) throw new ArgumentException(Tr("Choose an unpaid installment.","නොගෙවූ වාරිකයක් තෝරන්න."));
             },Tr("Record payment","ගෙවීම සටහන් කරන්න")))
             PayCycle((BillCycle)due.SelectedItem);
+        else if (changed) Refresh();
     }
 
     sealed record ExpenseOption(long Id,string Label,Posting Data)
@@ -154,32 +236,62 @@ public partial class MainWindow
     {
         var p = bill.Plan;
         var account = Pick(PlanSources(p.ProfileId, true));
+        var total = Box(Private ? "" : PlanValue(bill.Amount));
         var amount = Box(Private ? "" : PlanValue(bill.Remaining));
         var date = Day();
         var linked = Plans.Payments().Select(x => x.JournalId).ToHashSet();
         var expenses = Db.History().Where(j => !j.Reversed && !linked.Contains(j.Id)
-            && j.Data.Kind is Kind.Expense or Kind.CardPurchase && j.Data.Amount <= bill.Remaining
+            && j.Data.Kind is Kind.Expense or Kind.CardPurchase
             && j.Entries.Any(e => e.Bucket == "Expense" && e.ProfileId == p.ProfileId && e.Currency == p.Currency))
             .Select(j => new ExpenseOption(j.Id,$"#{j.Id}  ·  {DateLabel(j.Data.Date)}  ·  {j.Data.Description}  ·  {Money(j.Data.Amount)}",j.Data)).ToList();
         var existing = Check(Tr("Link a recorded expense","දැනටමත් සටහන් කළ වියදමක් සම්බන්ධ කරන්න"),false);
         var options = Pick(expenses);
-        var pay = Stack(Field(Tr("Pay from","ගෙවන ගිණුම"),account),Pair(Field(Tr("Amount","මුදල"),amount),Field(Tr("Paid on","ගෙවූ දිනය"),date)));
+        var pay = Stack(Field(Tr("Pay from","ගෙවන ගිණුම"),account),Pair(Field(Tr("Amount paid now","දැන් ගෙවූ මුදල"),amount),Field(Tr("Paid on","ගෙවූ දිනය"),date)));
         var link = Field(Tr("Unlinked expense","සම්බන්ධ නොකළ වියදම"),options);
         link.Visibility = Visibility.Collapsed;
-        existing.Checked += (_,_) => { link.Visibility = Visibility.Visible; pay.Visibility = Visibility.Collapsed; };
-        existing.Unchecked += (_,_) => { pay.Visibility = Visibility.Visible; link.Visibility = Visibility.Collapsed; };
-        string key = PlanKey();
-        if (Dialog(p.Name, Stack(Txt($"{Tr("Due","නියමිත දිනය")}  {DateLabel(bill.Date)}   ·   {Money(bill.Remaining)}",16),
-            existing,pay,link),() =>
+        var balance = Txt("",14,Muted);
+        void Preview()
+        {
+            try
             {
+                var paid = existing.IsChecked == true ? (options.SelectedItem as ExpenseOption)?.Data.Amount ?? 0 : Amount(amount,true);
+                long left = Amount(total) - bill.Paid - paid;
+                balance.Text = left < 0 ? Tr("The payment exceeds the remaining bill.","ගෙවීම බිල්පතේ ඉතිරිය ඉක්මවයි.")
+                    : Tr("Remaining after payment","ගෙවීමෙන් පසු ඉතිරිය") + "   " + Money(left);
+            }
+            catch (Exception ex) when (ex is ArgumentException or OverflowException) { balance.Text = ""; }
+        }
+        existing.Checked += (_,_) => { link.Visibility = Visibility.Visible; pay.Visibility = Visibility.Collapsed; Preview(); };
+        existing.Unchecked += (_,_) => { pay.Visibility = Visibility.Visible; link.Visibility = Visibility.Collapsed; Preview(); };
+        total.TextChanged += (_,_) => Preview();
+        amount.TextChanged += (_,_) => Preview();
+        options.SelectionChanged += (_,_) => Preview();
+        Preview();
+        string key = PlanKey();
+        var label = p.InstallmentPlan ? Tr("This installment total","මෙම වාරිකයේ මුළු මුදල") : Tr("Bill total for this date","මෙම දිනට අදාළ බිල්පතේ මුළු මුදල");
+        if (Dialog(p.Name, Stack(Txt($"{Tr("Due","නියමිත දිනය")}  {DateLabel(bill.Date)}   ·   {Tr("Already paid","දැනට ගෙවා ඇත")}  {Money(bill.Paid)}",16),
+            Field(label + $" · {Currency}",total),
+            Txt(p.InstallmentPlan ? Tr("Changing this amount redistributes the purchase balance across unrecorded installments.",
+                "මෙම මුදල වෙනස් කළ විට මිලදී ගැනීමේ ඉතිරිය තවම සටහන් නොකළ වාරික අතර බෙදේ.")
+                : Tr("This total applies to this bill only.","මෙම මුදල අදාළ වන්නේ මේ බිල්පතට පමණි."),13,Muted),
+            existing,pay,link,balance),() =>
+            {
+                long price = Amount(total);
+                void Validate(long value)
+                {
+                    if (value > price - bill.Paid)
+                        throw new ArgumentException(Tr("The payment exceeds the remaining bill.","ගෙවීම බිල්පතේ ඉතිරිය ඉක්මවයි."));
+                }
                 if (existing.IsChecked == true)
                 {
                     if (options.SelectedItem is not ExpenseOption row) throw new ArgumentException(Tr("Choose a matching expense.","ගැළපෙන වියදමක් තෝරන්න."));
-                    Plans.Link(p.Id,bill.Date,row.Id);
+                    Validate(row.Data.Amount);
+                    Plans.Link(p.Id,bill.Date,row.Id,price,p.Revision);
                 }
                 else
                 {
                     long value = Amount(amount);
+                    Validate(value);
                     var source = PlanAccount(account);
                     var when=PlanPostingTime(date);
                     var similar=expenses.FirstOrDefault(x=>x.Data.AccountId==source.Id && x.Data.Amount==value &&
@@ -193,7 +305,7 @@ public partial class MainWindow
                     }
                     RequireConsent(Tr($"Post {Money(value)} from {source.Name} to pay {p.Name}?",
                         $"{p.Name} සඳහා {source.Name} ගිණුමෙන් {Money(value)} ගෙවන්නද?"));
-                    Plans.Pay(p.Id,bill.Date,source.Id,value,when,key);
+                    Plans.Pay(p.Id,bill.Date,source.Id,value,when,key,price,p.Revision);
                 }
             },Tr("Confirm payment","ගෙවීම තහවුරු කරන්න"))) Refresh();
     }

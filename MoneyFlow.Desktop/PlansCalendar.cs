@@ -156,7 +156,7 @@ public partial class MainWindow
                     foreach (var item in Plans.Cycles(p,To,payments).Where(x=>x.Date>=From.Date))
                     {
                         if (filter!=null && !payments.Any(x=>x.Due==item.Date && x.AccountId==filter && !x.Reversed)) continue;
-                        result.Add([p.Name,names[p.ProfileId],DateLabel(item.Date),Money(p.Schedule.Amount),
+                        result.Add([p.InstallmentPlan ? $"{p.Provider} · {p.Name}" : p.Name,names[p.ProfileId],DateLabel(item.Date),Money(item.Amount),
                             Money(item.Paid),p.Active ? Money(item.Remaining) : "—",PlanState(item.Status(DateTime.Today, To))]);
                     }
                 }

@@ -16,61 +16,117 @@ public partial class MainWindow
     void ShowLoans()
     {
         var loans = CurrentPlans().Where(p => p.Type == PlanType.Loan).ToDictionary(p => p.AccountIds.Single());
-        var accounts = BalanceAccounts().Where(DebtAccount).Where(a => !a.Archived || a.Balance != 0)
-            .OrderBy(a => a.Balance == 0).ToList();
-        Add(Apart(Pair(Stack(Txt(Tr("To receive","ලැබිය යුතු"),13,Muted), Heading(Money(accounts.Where(a=>!a.Liability).Sum(a=>a.Balance)))),
-                     Stack(Txt(Tr("To pay","ගෙවිය යුතු"),13,Muted), Heading(Money(-accounts.Where(a=>a.Liability).Sum(a=>a.Balance))))),
+        var groups = Db.DebtGroups(ProfileId, Currency);
+        var profiles = Db.Profiles().ToDictionary(p => p.Id, p => p.Name);
+        Add(Apart(Pair(Stack(Txt(Tr("To receive","ලැබිය යුතු"),13,Muted), Heading(Money(groups.Sum(g => g.ToReceive)))),
+                     Stack(Txt(Tr("To pay","ගෙවිය යුතු"),13,Muted), Heading(Money(groups.Sum(g => g.ToPay))))),
             Btn(Tr("Record loan","ණයක් සටහන් කරන්න"),NewLoan,true)));
-        if (accounts.Count == 0)
+        if (groups.Count == 0)
             Add(Empty(Tr("No loans recorded","ණය සටහන් කර නැත"),
                 Tr("Track money lent, borrowed or paid on behalf of someone else. Record principal and interest separately.",
                     "ලබා ගත් ණය සහ ලබා දුන් ණය සටහන් කරන්න. පොලිය හා මුල් මුදල වෙන්ව සටහන් කරන්න.")));
-        foreach (var a in accounts)
+        foreach (var group in groups)
         {
-            loans.TryGetValue(a.Id, out var plan);
-            var next = plan == null ? null : Planner.Installments(plan,a,DateTime.MaxValue).FirstOrDefault();
-            long balance = Math.Abs(a.Balance);
-            var details = Stack(Apart(Heading(a.Name),Pill(balance == 0 ? Tr("Settled","පියවා ඇත")
-                : next?.Date < DateTime.Today ? Tr("Overdue","කල් ඉකුත් වී ඇත")
-                : a.Liability ? Tr("Payable","ගෙවිය යුතු") : Tr("Receivable","ලැබිය යුතු"),
-                balance != 0 && (a.Liability || next?.Date < DateTime.Today) ? Bad : Good)),
-                Txt($"{Tr("Outstanding","පියවිය යුතු")}   {Money(balance)}",17,Ink,FontWeights.SemiBold));
-            if (plan != null)
-            {
-                Append(details,[Txt($"{PlanProfileName(plan)}    ·    {Tr("Original","මුල් මුදල")}  {Money(plan.Principal)}" +
-                    $"    ·    {Tr("Repaid","පියවූ මුදල")}  {Money(Math.Max(0,plan.Principal-balance))}",14,Muted)],10,0);
-                if (next != null)
-                    Append(details,[Txt($"{Tr("Next installment","ඊළඟ වාරිකය")}  {DateLabel(next.Date)}    ·    {Money(next.Remaining)}    ·    {FrequencyName(plan.Schedule.Cycle)}",
-                        14,next.Date < DateTime.Today ? Bad : Ink)],10,0);
-            }
-            var actions = Row(Btn(Tr("Details & payments","විස්තර සහ ගෙවීම්"), () => DebtHistory(a,plan)));
-            if (!a.Archived && balance > 0)
-                Append(actions,[Btn(a.Liability ? Tr("Make payment","ගෙවීමක් කරන්න") : Tr("Receive payment","ගෙවීමක් ලැබීම"),
-                    () =>
-                    {
-                        if (plan != null) RecordInstallment(plan,a,next?.Remaining ?? balance);
-                        else
-                        {
-                            var cash = PlanSources(a.ProfileId).FirstOrDefault() ??
-                                throw new ArgumentException(Tr("Create a cash or bank account for this profile.","මෙම පැතිකඩ සඳහා මුදල් හෝ බැංකු ගිණුමක් සාදන්න."));
-                            EditTransaction(new(a.Liability ? Kind.PrincipalPaid : Kind.PrincipalReceived,
-                                cash.Id,balance,DateTime.Now,a.Id,Description:a.Name));
-                        }
-                    }, true)],0,8);
-            Append(details,[actions],12,0);
-            Add(Card(details));
+            var person = group.Person;
+            var header = Stack(Heading(person?.Name ?? Tr("Unassigned accounts","පුද්ගලයෙකු තෝරා නැති ගිණුම්")),
+                Txt($"{profiles[group.ProfileId]}   ·   {Tr("Agreements","ණය ගිවිසුම්")}  {group.Accounts.Count}",13,Muted));
+            var rows = Stack(person == null ? header : Apart(header,
+                Btn(Tr("＋  Another loan","＋  තවත් ණයක්"), () => NewLoanFor(person))),
+                DebtTotals(group));
+            foreach (var a in group.Accounts)
+                Append(rows, [RuleLine(), DebtRow(a, loans.GetValueOrDefault(a.Id), person)], 12, 0);
+            Add(Card(rows));
         }
     }
 
-    void NewLoan()
+    Grid DebtTotals(DebtGroup group) => Pair(
+        Txt($"{Tr("To receive","ලැබිය යුතු")}   {Money(group.ToReceive)}",14,Good,FontWeights.SemiBold),
+        Txt($"{Tr("To pay","ගෙවිය යුතු")}   {Money(group.ToPay)}",14,Bad,FontWeights.SemiBold));
+
+    StackPanel DebtRow(Account a, Plan? plan, Contact? person)
     {
-        var name = Box();
+        var next = plan == null ? null : Planner.Installments(plan,a,DateTime.MaxValue).FirstOrDefault();
+        long balance = Math.Abs(a.Balance);
+        string direction = a.Liability ? Tr("Payable","ගෙවිය යුතු") : Tr("Receivable","ලැබිය යුතු");
+        var details = Stack(Apart(Txt($"#{a.Id}   ·   {a.Name}   ·   {DateLabel(a.Created)}",15,Ink,FontWeights.SemiBold),
+            Pill(balance == 0 ? Tr("Settled","පියවා ඇත") : next?.Date < DateTime.Today ?
+                Tr("Overdue","කල් ඉකුත් වී ඇත") : direction, balance != 0 && (a.Liability || next?.Date < DateTime.Today) ? Bad : Good)));
+        string amounts = $"{direction}   {Money(balance)}";
+        if (plan != null)
+        {
+            amounts += $"    ·    {Tr("Original","මුල් මුදල")}  {Money(plan.Principal)}" +
+                $"    ·    {Tr("Repaid","පියවූ මුදල")}  {Money(Math.Max(0,plan.Principal-balance))}";
+        }
+        Append(details,[Txt(amounts)],8,0);
+        if (next != null)
+            Append(details,[Txt($"{Tr("Next installment","ඊළඟ වාරිකය")}  {DateLabel(next.Date)}    ·    {Money(next.Remaining)}    ·    {FrequencyName(next.Plan.Schedule.Cycle)}",
+                13,next.Date < DateTime.Today ? Bad : Muted)],8,0);
+        var actions = Row(Btn(Tr("Details & payments","විස්තර සහ ගෙවීම්"), () => DebtHistory(a,plan)),
+            Btn(person == null ? Tr("Assign person","පුද්ගලයා තෝරන්න") : Tr("Change person","පුද්ගලයා වෙනස් කරන්න"),
+                () => AssignDebtPerson(a,person)));
+        if (!a.Archived && balance > 0)
+            Append(actions,[Btn(a.Liability ? Tr("Make payment","ගෙවීමක් කරන්න") : Tr("Receive payment","ගෙවීමක් ලැබීම"),
+                () =>
+                {
+                    if (plan != null) RecordInstallment(plan,a,next?.Remaining ?? balance);
+                    else
+                    {
+                        var cash = PlanSources(a.ProfileId).FirstOrDefault() ??
+                            throw new ArgumentException(Tr("Create a cash or bank account for this profile.","මෙම පැතිකඩ සඳහා මුදල් හෝ බැංකු ගිණුමක් සාදන්න."));
+                        EditTransaction(new(a.Liability ? Kind.PrincipalPaid : Kind.PrincipalReceived,
+                            cash.Id,balance,DateTime.Now,a.Id,Description:a.Name,Party:person?.Name ?? ""));
+                    }
+                }, true)],0,8);
+        Append(details,[actions],10,0);
+        return details;
+    }
+
+    ComboBox DebtPicker(long profileId, Contact? selected)
+    {
+        var picker = Pick(Db.Contacts(profileId).Select(c => c.Name).ToArray());
+        picker.IsEditable = true;
+        picker.SelectedIndex = -1;
+        picker.Text = selected?.Name ?? "";
+        return picker;
+    }
+
+    string PersonCaption => Tr("Person or business · select or type a name","පුද්ගලයා හෝ ආයතනය · තෝරන්න හෝ නම ඇතුළත් කරන්න");
+
+    void AssignDebtPerson(Account account, Contact? person)
+    {
+        var picker = DebtPicker(account.ProfileId, person);
+        if (Dialog(account.Name,Stack(Field(PersonCaption,picker),
+            Txt(Tr("Only the grouping changes. The account name, past entries and repayments stay as recorded.",
+                "මෙම වෙනස කාණ්ඩ කිරීමට පමණි. ගිණුමේ නම, පැරණි සටහන් හා ගෙවීම් එලෙසම පවතී."),13,Muted)),
+            () => Db.AssignDebt(account.Id, picker.Text))) Refresh();
+    }
+
+    void NewLoan() => NewLoanFor(null);
+
+    void NewLoanFor(Contact? person)
+    {
+        var reference = Box();
         string[] modes = ["Borrow money","Lend money","Pay on behalf of someone","Receive on behalf of someone",
             "Existing loan owed","Existing receivable","Existing supplier payable"];
         var mode = Pick(modes.Select(PlanState).ToArray());
         var profile = PlanProfiles();
+        if (person != null)
+        {
+            profile.SelectedItem = profile.Items.Cast<Profile>().Single(p => p.Id == person.ProfileId);
+            profile.IsEnabled = false;
+        }
+        var name = DebtPicker(PlanOwner(profile),person);
+        name.IsEnabled = person == null;
         var cash = Pick(PlanSources(PlanOwner(profile)));
-        profile.SelectionChanged += (_,_) => Safe(() => { cash.ItemsSource = PlanSources(PlanOwner(profile)); cash.SelectedIndex = 0; });
+        profile.SelectionChanged += (_,_) => Safe(() =>
+        {
+            var owner = PlanOwner(profile);
+            cash.ItemsSource = PlanSources(owner);
+            cash.SelectedIndex = 0;
+            name.ItemsSource = Db.Contacts(owner).Select(c => c.Name).ToArray();
+            name.SelectedIndex = -1;
+            name.Text = "";
+        });
         var cashField = Field(Tr("Cash or bank account","මුදල් හෝ බැංකු ගිණුම"),cash);
         var advisory = Txt("",13,Muted);
         void UpdateMode()
@@ -92,8 +148,9 @@ public partial class MainWindow
         var remind = Check(Tr("Remind me before installments","වාරික සඳහා සිහිපත් කරන්න"),true);
         var key = PlanKey();
         if (Dialog(Tr("Record loan or debt","ණය සටහන් කරන්න"),Stack(
-            Field(Tr("Person or business · unique account name","පුද්ගලයා හෝ ආයතනය"), name),
             Pair(Field(Tr("Profile","පැතිකඩ"),profile),Field(Tr("Type","වර්ගය"),mode)),
+            Field(PersonCaption, name),
+            Field(Tr("Loan reference or purpose (optional)","ණය යොමුව හෝ අරමුණ (විකල්ප)"),reference),
             cashField,Pair(Field(Tr("Principal","මුල් මුදල") + $" · {Currency}",principal),Field(Tr("Start date","ආරම්භක දිනය"),start)),
             Pair(Field(Tr("First due date","පළමු නියමිත දිනය"),due),Field(Tr("Repayment","ආපසු ගෙවීම"),cycle)),
             values,Field(Tr("Contact, interest terms and notes","සම්බන්ධතා, පොලී හා සටහන්"),notes),remind,advisory),() =>
@@ -103,10 +160,13 @@ public partial class MainWindow
                 var type = mode.SelectedIndex switch { 1 or 2 or 5 => AccountKind.Receivable, 3 or 6 => AccountKind.Payable, _ => AccountKind.Loan };
                 var source = mode.SelectedIndex < 4 ? PlanAccount(cash) : null;
                 if (part > amount) throw new ArgumentException(Tr("A payment cannot exceed the principal.","වාරිකය මුල් මුදල ඉක්මවිය නොහැක."));
-                RequireConsent($"{mode.SelectedItem}   ·   {name.Text}\n{Money(amount)}   ·   {source?.Name ?? Tr("Opening balance","ආරම්භක ශේෂය")}");
+                if (string.IsNullOrWhiteSpace(name.Text))
+                    throw new ArgumentException(Tr("Select a person or enter a new name.","පුද්ගලයෙකු තෝරන්න හෝ අලුත් නමක් ඇතුළත් කරන්න."));
+                var label = string.IsNullOrWhiteSpace(reference.Text) ? name.Text.Trim() : $"{name.Text.Trim()} · {reference.Text.Trim()}";
+                RequireConsent($"{mode.SelectedItem}   ·   {label}\n{Money(amount)}   ·   {source?.Name ?? Tr("Opening balance","ආරම්භක ශේෂය")}");
                 Plans.StartLoan(new(PlanType.Loan,name.Text,PlanOwner(profile),Currency,
                     new(PlanDate(due),part,BillPeriods[cycle.SelectedIndex]),[], modes[mode.SelectedIndex], notes.Text,
-                    remind.IsChecked == true, Principal:amount),PlanPostingTime(start),type,source?.Id,key);
+                    remind.IsChecked == true, Principal:amount),PlanPostingTime(start),type,source?.Id,key,person?.Id,reference.Text);
             },Tr("Record loan","ණය සටහන් කරන්න"),620)) Refresh();
     }
 
@@ -116,7 +176,7 @@ public partial class MainWindow
         var principal = Box(Private ? "" : PlanValue(suggested));
         var interest = Box("0");
         var date = Day(); var key = PlanKey();
-        if (Dialog(p.Name, Stack(Txt($"{Tr("Outstanding principal","හිඟ මුල් මුදල")}   {Money(Math.Abs(loan.Balance))}",16),
+        if (Dialog($"#{loan.Id}   ·   {loan.Name}", Stack(Txt($"{Tr("Outstanding principal","හිඟ මුල් මුදල")}   {Money(Math.Abs(loan.Balance))}",16),
             Field(loan.Liability ? Tr("Pay from","ගෙවන ගිණුම") : Tr("Receive into","ලැබෙන ගිණුම"),cash),
             Pair(Field(Tr("Principal","මුල් මුදල"),principal),Field(Tr("Interest","පොලිය"),interest)),
             Field(Tr("Payment date","ගෙවූ දිනය"),date),
@@ -125,7 +185,7 @@ public partial class MainWindow
             {
                 var account = PlanAccount(cash);
                 var payment = Amount(principal,true); var rate = Amount(interest,true);
-                RequireConsent($"{(loan.Liability ? Tr("Pay","ගෙවන්න") : Tr("Receive","ලබා ගන්න"))}   {Money(checked(payment+rate))}   ·   {account.Name}?");
+                RequireConsent($"#{loan.Id}   ·   {loan.Name}\n{(loan.Liability ? Tr("Pay","ගෙවන්න") : Tr("Receive","ලබා ගන්න"))}   {Money(checked(payment+rate))}   ·   {account.Name}?");
                 Plans.Repay(p.Id,account.Id,payment,rate,PlanPostingTime(date),key);
             },Tr("Record payment","ගෙවීම සටහන් කරන්න"))) Refresh();
     }

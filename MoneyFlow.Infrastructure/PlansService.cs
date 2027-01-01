@@ -2,9 +2,10 @@ using MoneyFlow.Domain;
 
 namespace MoneyFlow.Infrastructure;
 
-public record BillCycle(Plan Plan, DateTime Date, long Paid)
+public record BillCycle(Plan Plan, DateTime Date, long Paid, long? CycleAmount = null)
 {
-    public long Remaining => checked(Plan.Schedule.Amount - Paid);
+    public long Amount => CycleAmount ?? Plan.Schedule.Amount;
+    public long Remaining => checked(Amount - Paid);
     public string Status(DateTime today, DateTime? through = null)
     {
         var asOf = through is DateTime cutoff && cutoff < today ? cutoff.Date : today.Date;
@@ -47,6 +48,10 @@ public sealed class Planner(Ledger db)
     }
 
     public void Cancel(long id) => db.StopPlan(id);
+    public void EditBill(Plan updated) => db.EditBill(updated);
+    public bool HasBillAmounts(long id) => db.ReadBillPrices(id).Count != 0;
+    public void ChangeBillTotal(BillCycle bill, long amount) =>
+        db.RecordBill(Find(bill.Plan.Id), bill.Date, null, 0, amount, bill.Plan.Revision, priceOnly:true);
     public long Revalue(Account account, long newValue, bool verified, string reason, string key)
         => db.RevalueAccount(account, newValue, verified, reason, key);
     public List<Payment> Payments(DateTime? through = null) => db.ReadPayments(through);
@@ -56,17 +61,19 @@ public sealed class Planner(Ledger db)
         if (!plan.Bill) throw new ArgumentException("Choose a bill or subscription.");
         var paid = payments.Where(x => x.PlanId == plan.Id && !x.Reversed)
             .GroupBy(x => x.Due).ToDictionary(x => x.Key, x => x.Sum(a => a.Amount));
-        foreach (var cycle in plan.Schedule.Until(through))
+        var prices = db.ReadBillPrices(plan.Id);
+        foreach (var cycle in BillSchedule.Until(plan, through, prices))
         {
-            if (plan.CancelledAt is { } cancel && cycle.Due > cancel.Date) break;
-            yield return new(plan, cycle.Due, paid.GetValueOrDefault(cycle.Due));
+            if (plan.CancelledAt is { } cancel && cycle.Due > cancel.Date && !prices.ContainsKey(cycle.Due)) continue;
+            yield return new(plan, cycle.Due, paid.GetValueOrDefault(cycle.Due), cycle.Amount);
         }
     }
 
     public BillCycle? Unpaid(Plan plan, IEnumerable<Payment> payments) =>
         plan.Active ? Cycles(plan, DateTime.MaxValue, payments).FirstOrDefault(c => c.Remaining > 0) : null;
 
-    public long Pay(long id, DateTime due, long accountId, long amount, DateTime date, string key)
+    public long Pay(long id, DateTime due, long accountId, long amount, DateTime date, string key,
+        long? billTotal = null, long? expectedRevision = null)
     {
         if (date.Date>DateTime.Today) throw new ArgumentException("Record payments only after they occur.");
         var p = Find(id);
@@ -74,12 +81,14 @@ public sealed class Planner(Ledger db)
         var kind = a.Kind == AccountKind.CreditCard ? Kind.CardPurchase : Kind.Expense;
         return db.RecordBill(p, due, new(kind, accountId, amount, date,
             Category: p.Category.Length == 0 ? "Bills" : p.Category, Description: p.Name,
-            Party: p.Name, Plan: $"Bill/{id}/{due:yyyyMMdd}", Key: key), 0);
+            Party: p.Name, Plan: $"Bill/{id}/{due:yyyyMMdd}", Key: key), 0, billTotal, expectedRevision);
     }
 
-    public long Link(long id, DateTime due, long journalId) => db.RecordBill(Find(id), due, null, journalId);
+    public long Link(long id, DateTime due, long journalId, long? billTotal = null, long? expectedRevision = null) =>
+        db.RecordBill(Find(id), due, null, journalId, billTotal, expectedRevision);
 
-    public long StartLoan(Plan loan, DateTime date, AccountKind kind, long? cash, string key)
+    public long StartLoan(Plan loan, DateTime date, AccountKind kind, long? cash, string key,
+        long? contactId = null, string? reference = null)
     {
         if (loan.Type != PlanType.Loan || kind is not (AccountKind.Receivable or AccountKind.Loan or AccountKind.Payable)
             || loan.Schedule.Start.Date < date.Date || date.Date > DateTime.Today || loan.Schedule.End != null
@@ -89,13 +98,17 @@ public sealed class Planner(Ledger db)
         return db.Write((c, tx) =>
         {
             if (cash.HasValue) Ledger.CheckPlanCash(c, tx, loan, cash.Value, false);
-            long id = db.CreateAccount(c, tx, new(loan.Name, kind, loan.ProfileId, loan.Currency,
+            var person = Ledger.DebtPerson(c, tx, loan.ProfileId, loan.Name, contactId);
+            var label = string.IsNullOrWhiteSpace(reference) ? person.Name : $"{person.Name} · {reference.Trim()}";
+            string name = Ledger.DebtLabel(c, tx, loan.ProfileId, label, key);
+            long id = db.CreateAccount(c, tx, new(name, kind, loan.ProfileId, loan.Currency,
                 Created: date, Notes: loan.Notes), cash.HasValue ? 0 : lending ? loan.Principal : -loan.Principal);
-            long planId = Ledger.InsertPlan(c, tx, loan with { AccountIds = [id] });
+            Ledger.LinkDebt(c, tx, id, person.Id, key);
+            long planId = Ledger.InsertPlan(c, tx, loan with { Name = name, AccountIds = [id] });
             if (cash.HasValue)
                 db.Post(c, tx, new(lending ? Kind.LoanGiven : Kind.LoanReceived,
-                    cash.Value, loan.Principal, date, id, Description: loan.Name,
-                    Party: loan.Name, Plan: $"Loan/{planId}", Key: key));
+                    cash.Value, loan.Principal, date, id, Description: name,
+                    Party: person.Name, Plan: $"Loan/{planId}", Key: key));
             return planId;
         });
     }
@@ -112,12 +125,13 @@ public sealed class Planner(Ledger db)
         db.Write((c, tx) =>
         {
             Ledger.CheckPlanCash(c, tx, p, cash, false);
+            var party = Ledger.DebtParty(c, tx, a.Id) ?? p.Name;
             if (principal != 0)
                 db.Post(c, tx, new(a.Liability ? Kind.PrincipalPaid : Kind.PrincipalReceived,
-                    cash, principal, date, a.Id, Description: p.Name, Party: p.Name, Plan: $"Loan/{p.Id}", Key: key));
+                    cash, principal, date, a.Id, Description: p.Name, Party: party, Plan: $"Loan/{p.Id}", Key: key));
             if (interest != 0)
                 db.Post(c, tx, new(a.Liability ? Kind.InterestExpense : Kind.InterestIncome,
-                    cash, interest, date, Category: "Loan interest", Description: p.Name, Party: p.Name,
+                    cash, interest, date, Category: "Loan interest", Description: p.Name, Party: party,
                     Plan: $"Loan/{p.Id}", Key: key + "-interest"));
             return true;
         });

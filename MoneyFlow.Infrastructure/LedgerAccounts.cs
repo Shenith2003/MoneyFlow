@@ -4,8 +4,113 @@ using static MoneyFlow.Domain.Rules;
 
 namespace MoneyFlow.Infrastructure;
 
+public sealed record DebtGroup(long ProfileId, Contact? Person, IReadOnlyList<Account> Accounts)
+{
+    // Never net a receivable against a different agreement with the same person.
+    public long ToReceive => Accounts.Where(a => !a.Liability).Sum(a => a.Balance);
+    public long ToPay => checked(-Accounts.Where(a => a.Liability).Sum(a => a.Balance));
+}
+
 public sealed partial class Ledger
 {
+    static void InitializeDebtContacts(SqliteConnection db, SqliteTransaction tx)
+    {
+        // The original loan form stored the person/business in Plans.Name.
+        // Use that original name only during migration. Subsequent renames of
+        // either an account or a contact must not break its ID-based link.
+        Run(db, tx, """
+            CREATE TABLE DebtContacts(
+                AccountId INTEGER PRIMARY KEY REFERENCES Accounts(Id),
+                ContactId INTEGER NOT NULL REFERENCES Contacts(Id),
+                SubmissionKey TEXT UNIQUE
+            ) STRICT;
+            CREATE INDEX DebtsByContact ON DebtContacts(ContactId);
+            INSERT INTO Contacts(ProfileId,Name,Role,Details)
+                SELECT ProfileId,trim(Name),'Personal','' FROM Plans WHERE Type='Loan' ORDER BY Id
+                ON CONFLICT(ProfileId,Name) DO NOTHING;
+            INSERT INTO DebtContacts(AccountId,ContactId)
+                SELECT a.AccountId,c.Id FROM PlanAccounts a
+                JOIN Plans p ON p.Id=a.PlanId
+                JOIN Contacts c ON c.ProfileId=p.ProfileId AND c.Name=trim(p.Name)
+                WHERE p.Type='Loan';
+            """);
+    }
+
+    internal static (long Id, string Name) DebtPerson(SqliteConnection db, SqliteTransaction tx,
+        long profileId, string name, long? contactId)
+    {
+        Require(!string.IsNullOrWhiteSpace(name), "Choose a person or enter a new name.");
+        name = name.Trim();
+        var existing = Query(db, tx, "SELECT Id,Name FROM Contacts WHERE ProfileId=@p0 AND Name=@p1",
+            r => (Id: r.GetInt64(0), Name: r.GetString(1)), profileId, name).SingleOrDefault();
+        Require(contactId == null || contactId > 0 && existing.Id == contactId,
+            "Select a current contact in this profile.");
+        if (existing.Id != 0) return existing;
+        long id = Scalar(db, tx, """
+            INSERT INTO Contacts(ProfileId,Name,Role,Details) VALUES(@p0,@p1,'Personal','') RETURNING Id
+            """, profileId, name);
+        Audit(db, tx, "Create", "Contact", id);
+        return (id, name);
+    }
+
+    internal static string DebtLabel(SqliteConnection db, SqliteTransaction tx, long profileId, string label, string key)
+    {
+        Require(!string.IsNullOrWhiteSpace(key), "Supply a loan submission key.");
+        Require(Scalar(db, tx, "SELECT 1 FROM DebtContacts WHERE SubmissionKey=@p0", key) == 0 &&
+            Scalar(db, tx, "SELECT 1 FROM LedgerTransactions WHERE Key=@p0", key) == 0,
+            "This loan submission has already been recorded.");
+        var taken = Query(db, tx, "SELECT Name FROM Accounts WHERE ProfileId=@p0",
+            r => r.GetString(0), profileId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string candidate = label;
+        for (int number = 2; taken.Contains(candidate); number++) candidate = $"{label} ({number})";
+        return candidate;
+    }
+
+    internal static void LinkDebt(SqliteConnection db, SqliteTransaction tx, long accountId, long person, string? key)
+    {
+        Run(db, tx, """
+            INSERT INTO DebtContacts(AccountId,ContactId,SubmissionKey) VALUES(@p0,@p1,@p2)
+            ON CONFLICT(AccountId) DO UPDATE SET ContactId=excluded.ContactId
+            """, accountId, person, key);
+        Audit(db, tx, "Link", "DebtContact", accountId);
+    }
+
+    public void AssignDebt(long accountId, string name, long? contactId = null) => Write((db, tx) =>
+    {
+        var account = FindAccount(db, tx, accountId);
+        Require(account.Kind is AccountKind.Loan or AccountKind.Receivable or AccountKind.Payable, "Choose a debt account.");
+        var person = DebtPerson(db, tx, account.ProfileId, name, contactId);
+        LinkDebt(db, tx, accountId, person.Id, null);
+        return true;
+    });
+
+    internal static string? DebtParty(SqliteConnection db, SqliteTransaction tx, long accountId) =>
+        Query(db, tx, """
+            SELECT c.Name FROM DebtContacts d JOIN Contacts c ON c.Id=d.ContactId WHERE d.AccountId=@p0
+            """, r => r.GetString(0), accountId).SingleOrDefault();
+
+    public IReadOnlyList<DebtGroup> DebtGroups(long? profileId, string currency) => Read(db =>
+    {
+        using var tx = db.BeginTransaction(deferred: true);
+        var contacts = Query(db, tx, """
+            SELECT d.AccountId,c.ProfileId,c.Name,c.Role,c.Details,c.Id
+            FROM DebtContacts d JOIN Contacts c ON d.ContactId=c.Id JOIN Accounts a ON a.Id=d.AccountId
+            WHERE c.ProfileId=a.ProfileId AND (@p0 IS NULL OR c.ProfileId=@p0) AND a.Currency=@p1
+            """, r => (Account: r.GetInt64(0), Person: new Contact(r.GetInt64(1), r.GetString(2),
+                r.GetString(3), r.GetString(4), r.GetInt64(5))), profileId, currency).ToDictionary(x => x.Account, x => x.Person);
+        var groups = ReadAccounts(db, tx, DateTime.MaxValue)
+            .Where(a => a.Kind is AccountKind.Loan or AccountKind.Receivable or AccountKind.Payable)
+            .Where(a => (profileId == null || a.ProfileId == profileId) && a.Currency == currency &&
+                (!a.Archived || a.Balance != 0))
+            .GroupBy(a => (a.ProfileId, Person: contacts.GetValueOrDefault(a.Id)))
+            .Select(g => new DebtGroup(g.Key.ProfileId, g.Key.Person, g.OrderBy(a => a.Balance == 0)
+                .ThenByDescending(a => a.Created).ThenByDescending(a => a.Id).ToArray()))
+            .OrderBy(g => g.Accounts.All(a => a.Balance == 0)).ThenBy(g => g.Person == null)
+            .ThenBy(g => g.Person?.Name).ThenBy(g => g.ProfileId).ToArray();
+        tx.Commit();
+        return groups;
+    });
+
     private static void Audit(SqliteConnection db, SqliteTransaction tx, string action, string entity, long id)
         => Run(db, tx, "INSERT INTO AuditLogs(CreatedUtc, Action, Entity, EntityId) VALUES(@p0,@p1,@p2,@p3)",
             DateTime.UtcNow, action, entity, id);

@@ -1,6 +1,9 @@
 # Development status
 
-## Post-1.1.1 validation
+## 1.2.0 development and validation
+
+- Added editable bills, separate invoice and payment amounts, corrections to previously paid totals, and configurable KOKO Pay, Mint Pay and PayZy installment schedules. A contact can hold multiple receivables and debts with separate balances. The planning upgrade preserves recorded due-date totals and links existing loan plans to contacts. Backups support both planning schema versions.
+- 215 automated Release tests passed on Windows 11 with no skips. The suite includes variable invoices, rounding of the last installment, plan edits, migration from planning schema 1, repeated borrowing, repayment, reassignment and restoration to a separately keyed database.
 
 - Windows setup has branded artwork and a native folder selection step. The WiX build and static MSI checks verified the dialog sequence, browse and path validation, separation from the user data directory, repair and removal controls.
 

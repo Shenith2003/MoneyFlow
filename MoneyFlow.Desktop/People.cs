@@ -47,8 +47,15 @@ public partial class MainWindow
                 ()=>Db.SaveContact(new(Selected<Profile>(profile).Id,Required(name,"a name"),Selected<string>(role),details.Text,c?.Id??0))))Refresh();
         }
         var contactList=Stack(Apart(Heading(Tr("Contacts","සම්බන්ධතා")),Btn("＋  Contact",()=>Edit(null))));
+        var debts = Db.DebtGroups(ProfileId,Currency).Where(g => g.Person != null).ToDictionary(g => g.Person!.Id);
         foreach(var c in Db.Contacts(ProfileId))
-            Append(contactList,[Apart(Txt($"{directory[c.ProfileId]}   ·   {Local(c.Role)}   ·   {(Private?"••••••":c.Name)}   {(Private?"":c.Details)}"),Btn("Edit",()=>Edit(c)))],8,0);
+        {
+            var details = Stack(Apart(Txt($"{directory[c.ProfileId]}   ·   {Local(c.Role)}   ·   {(Private?"••••••":c.Name)}   {(Private?"":c.Details)}"),
+                Row(Btn("Edit",()=>Edit(c)),Btn(Tr("＋  Loan","＋  ණයක්"),()=>NewLoanFor(c)))));
+            if (debts.TryGetValue(c.Id,out var group))
+                Append(details,[DebtTotals(group)],8,0);
+            Append(contactList,[RuleLine(),details],12,0);
+        }
         var rows=Db.Allocations(To).Where(x=>x.Account.Currency==Currency&&(ProfileId==null||x.ProfileId==ProfileId)
             && (vm.AccountId==null||x.Account.Id==vm.AccountId)&&x.BasisPoints!=10000)
             .Select(x=>new[]{x.Account.Name,directory[x.Account.ProfileId],directory[x.ProfileId],Private?"••••••":Units(x.BasisPoints)+"%",Money(x.Amount)});

@@ -156,10 +156,44 @@ public sealed class BackupVault(string databasePath)
 
         // Independently versioned modules can be entirely absent in earlier
         // backups. Reject partial installs and future versions before restore.
-        if (tables.Overlaps(["PlanningSchema","Plans","PlanAccounts","BillPayments"]) &&
-            (!tables.IsSupersetOf(["PlanningSchema","Plans","PlanAccounts","BillPayments"]) ||
-             Read("SELECT MAX(Version) FROM PlanningSchema;") is not 1L))
-            throw new InvalidDataException("This planning schema is incomplete or unsupported.");
+        if (tables.Overlaps(["PlanningSchema","Plans","PlanAccounts","BillPayments","BillAmounts","DebtContacts"]))
+        {
+            if (!tables.IsSupersetOf(["PlanningSchema","Plans","PlanAccounts","BillPayments"]) ||
+                Read("SELECT MAX(Version) FROM PlanningSchema;") is not long planVersion || planVersion is not (1 or 2))
+                throw new InvalidDataException("This planning schema is incomplete or unsupported.");
+            if (planVersion == 1 && (tables.Overlaps(["BillAmounts","DebtContacts"]) ||
+                Read("SELECT 1 FROM pragma_table_info('Plans') WHERE name IN ('Revision','Provider','Installments') LIMIT 1;") != null))
+                throw new InvalidDataException("The planning upgrade is incomplete.");
+            if (planVersion == 2)
+            {
+                if (!tables.IsSupersetOf(["BillAmounts","DebtContacts","Contacts"]) ||
+                    Read("SELECT COUNT(*) FROM pragma_table_info('Plans') WHERE name IN ('Revision','Provider','Installments');") is not 3L ||
+                    Read("SELECT COUNT(*) FROM pragma_table_info('BillAmounts') WHERE name IN ('PlanId','Due','Amount');") is not 3L ||
+                    Read("SELECT COUNT(*) FROM pragma_table_info('DebtContacts') WHERE name IN ('AccountId','ContactId','SubmissionKey');") is not 3L)
+                    throw new InvalidDataException("Missing payment or debt data.");
+                if (Read("""
+                    SELECT 1 FROM DebtContacts d
+                    LEFT JOIN Accounts a ON a.Id=d.AccountId LEFT JOIN Contacts c ON c.Id=d.ContactId
+                    WHERE a.Id IS NULL OR c.Id IS NULL OR a.ProfileId<>c.ProfileId
+                        OR a.Kind NOT IN ('Loan','Payable','Receivable')
+                    UNION ALL
+                    SELECT 1 FROM Plans p LEFT JOIN PlanAccounts pa ON pa.PlanId=p.Id
+                    LEFT JOIN DebtContacts d ON d.AccountId=pa.AccountId
+                    LEFT JOIN Contacts c ON c.Id=d.ContactId
+                    WHERE p.Type='Loan' AND (d.AccountId IS NULL OR c.ProfileId<>p.ProfileId)
+                    LIMIT 1
+                    """) != null)
+                    throw new InvalidDataException("A loan or debt has an invalid contact.");
+                if (Read("""
+                    SELECT 1 FROM BillAmounts b LEFT JOIN Plans p ON p.Id=b.PlanId
+                    WHERE b.Amount<=0 OR p.Id IS NULL OR p.Type NOT IN ('Bill','Subscription')
+                    UNION ALL
+                    SELECT 1 FROM BillPayments b LEFT JOIN BillAmounts a ON a.PlanId=b.PlanId AND a.Due=b.Due
+                    WHERE a.PlanId IS NULL LIMIT 1
+                    """) != null)
+                    throw new InvalidDataException("A bill amount or payment link is missing or invalid.");
+            }
+        }
         if (tables.Overlaps(["JournalToolsSchema","ReceiptFiles","JournalReceipts","RemovedJournals","CategoryPaths"]))
         {
             if (!tables.IsSupersetOf(["JournalToolsSchema","ReceiptFiles","JournalReceipts","RemovedJournals","CategoryPaths"]) ||
