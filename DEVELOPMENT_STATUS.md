@@ -2,6 +2,9 @@
 
 ## Post-1.1.1 validation
 
+- The internal storage review reproduced 14 missing checks in 16 scenarios. The in-app integrity check now shares the backup and restore validator, including receipt metadata, protection triggers, approved cash adjustments and allocation links. All 16 cases passed after the fix.
+- The Windows 11 smoke run verified a long passphrase, an encrypted archive, its restored balance, and the automatic safety copy. The restore field now accepts the full length supported by the original migration prompt. The lock and scheduled password fields retain their original limits.
+
 - The internal accounting review reproduced a bill overpayment on a historical date and a status calculated using today's date on old statements. New and linked payments now check every affected date, including later reversals. Statement status uses its cutoff up to today. Three regression cases failed before these fixes and the 19 focused planning, analytics and reporting checks passed afterward.
 - These checks use fictional transactions and do not rewrite existing payment history. They cover both sides of a leap-day boundary, payment and reversal dates, restricted cash, principal and interest, split refunds, currency rounding and fee ownership. They are not independent professional assurance.
 

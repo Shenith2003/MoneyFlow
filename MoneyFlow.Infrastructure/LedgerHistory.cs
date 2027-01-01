@@ -64,20 +64,8 @@ public sealed partial class Ledger
     public void Verify() => Read(db =>
     {
         using var tx = db.BeginTransaction(deferred: true);
-        if (Query(db, tx, "PRAGMA integrity_check", r => r.GetString(0)) is not ["ok"]
-            || Scalar(db, tx, "SELECT COUNT(*) FROM pragma_foreign_key_check") > 0
-            || Scalar(db, tx, """
-                SELECT 1 FROM LedgerTransactions t WHERE Posted<>1
-                    OR NOT EXISTS (SELECT 1 FROM LedgerEntries e WHERE e.TransactionId=t.Id)
-                    OR EXISTS (SELECT 1 FROM LedgerEntries e WHERE e.TransactionId=t.Id AND e.Date<>t.Date)
-                LIMIT 1
-                """) != 0
-            || Scalar(db, tx, "SELECT 1 FROM LedgerEntries GROUP BY TransactionId,Currency HAVING SUM(Amount)<>0 LIMIT 1") != 0
-            || Scalar(db, tx, """
-                SELECT 1 FROM CashCounts c JOIN CashCountItems i ON i.CountId=c.Id
-                GROUP BY c.Id HAVING SUM(i.Value*i.Quantity)<>c.Actual LIMIT 1
-                """) != 0)
-            throw new InvalidDataException("Database or ledger integrity check failed.");
+        // Keep the in-app result consistent with verification before backup or restore.
+        BackupVault.Validate(db, tx);
         tx.Commit();
         return true;
     });

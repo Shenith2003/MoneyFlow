@@ -1,7 +1,9 @@
 using Microsoft.Data.Sqlite;
+using MoneyFlow.Domain;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using SQLitePCL;
 
 namespace MoneyFlow.Infrastructure;
@@ -113,11 +115,12 @@ public sealed class BackupVault(string databasePath)
         }
     }
 
-    internal static long Validate(SqliteConnection c)
+    internal static long Validate(SqliteConnection c, SqliteTransaction? tx = null)
     {
         object? Read([System.Diagnostics.CodeAnalysis.ConstantExpected] string query)
         {
             using var command = c.CreateCommand();
+            command.Transaction = tx;
             // CA1857 enforces literal validation queries. No archive text enters SQL.
 #pragma warning disable CA2100
             command.CommandText = query;
@@ -134,6 +137,7 @@ public sealed class BackupVault(string databasePath)
         HashSet<string> Objects(string kind)
         {
             using var command = c.CreateCommand();
+            command.Transaction = tx;
             command.CommandText = "SELECT name FROM sqlite_schema WHERE type=$kind";
             command.Parameters.AddWithValue("$kind", kind);
             using var reader = command.ExecuteReader();
@@ -165,16 +169,25 @@ public sealed class BackupVault(string databasePath)
             if (Read("SELECT 1 FROM ReceiptFiles WHERE Id NOT IN (SELECT FileId FROM JournalReceipts) LIMIT 1;") != null)
                 throw new InvalidDataException("A stored receipt is missing its journal link.");
             using var command = c.CreateCommand();
-            command.CommandText = "SELECT Content,Digest FROM ReceiptFiles";
+            command.Transaction = tx;
+            command.CommandText = "SELECT Name,Content,Digest FROM ReceiptFiles";
             using var reader = command.ExecuteReader();
             while (reader.Read())
-                if (!SHA256.HashData((byte[])reader.GetValue(0)).AsSpan().SequenceEqual((byte[])reader.GetValue(1)))
+            {
+                // The digest covers the bytes, but a restored attachment must also
+                // satisfy the same filename and size rules as Ledger.ReadReceipt.
+                var receipt = new Receipt(reader.GetString(0), (byte[])reader.GetValue(1));
+                try { receipt.Validate(); }
+                catch (InvalidOperationException ex) { throw new InvalidDataException("Invalid stored receipt.", ex); }
+                if (!SHA256.HashData(receipt.Content).AsSpan().SequenceEqual((byte[])reader.GetValue(2)))
                     throw new InvalidDataException("A stored receipt is damaged.");
+            }
         }
         if (Read("SELECT 1 FROM LedgerTransactions t WHERE t.Posted<>1 OR NOT EXISTS (SELECT 1 FROM LedgerEntries e WHERE e.TransactionId=t.Id) LIMIT 1;") != null ||
             Read("SELECT 1 FROM LedgerEntries e JOIN LedgerTransactions t ON e.TransactionId=t.Id WHERE e.Date<>t.Date LIMIT 1;") != null ||
             Read("SELECT 1 FROM LedgerEntries GROUP BY TransactionId, Currency HAVING SUM(Amount)<>0 LIMIT 1;") != null)
             throw new InvalidDataException("The backup format, database or ledger integrity check failed.");
+        ValidateReconciliations(c, tx);
         // The original request distinguishes a total entered on its own from
         // a denomination breakdown that has since lost some or all of its rows.
         if (Read("""
@@ -198,6 +211,61 @@ public sealed class BackupVault(string databasePath)
             """) != null)
             throw new InvalidDataException("A cash count no longer matches its recorded request.");
         return (long)Read("SELECT COUNT(*) FROM LedgerTransactions;")!;
+    }
+
+    // Check historical requests against their original linked postings, even
+    // when a later reversal or a backdated transaction changes today's balance.
+    static void ValidateReconciliations(SqliteConnection c, SqliteTransaction? tx)
+    {
+        const string error = "A cash count or linked posting no longer matches its recorded request.";
+        using var command = c.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            SELECT c.Id,c.Request,c.AccountId,c.Expected,c.Actual,c.Date,c.Notes,c.Key,
+                c.AdjustmentId,a.Amount,m.TransactionId,t.OtherId,t.Amount
+            FROM CashCounts c
+            LEFT JOIN LedgerTransactions a ON a.Id=c.AdjustmentId AND a.Kind='Adjustment'
+                AND a.AccountId=c.AccountId AND a.Date=c.Date
+            LEFT JOIN CountTransfers m ON m.CountId=c.Id
+            LEFT JOIN LedgerTransactions t ON t.Id=m.TransactionId AND t.Kind='SavingsWithdrawal'
+                AND t.AccountId=c.AccountId AND t.Date=c.Date
+            ORDER BY c.Id,m.TransactionId
+            """;
+        using var reader = command.ExecuteReader();
+        long? count = null;
+        var destinations = new Dictionary<long, long>();
+        while (reader.Read())
+        {
+            if (count != reader.GetInt64(0))
+            {
+                if (destinations.Count != 0) throw new InvalidDataException(error);
+                count = reader.GetInt64(0);
+                Reconciliation request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<Reconciliation>(reader.GetString(1))
+                        ?? throw new InvalidDataException(error);
+                }
+                catch (JsonException ex) { throw new InvalidDataException(error, ex); }
+                if (request.AccountId != reader.GetInt64(2) || request.Expected != reader.GetInt64(3) ||
+                    request.Actual != reader.GetInt64(4) || request.Date.Ticks != reader.GetInt64(5) ||
+                    request.Notes != reader.GetString(6) || request.Key != (reader.IsDBNull(7) ? null : reader.GetString(7)))
+                    throw new InvalidDataException(error);
+
+                bool adjusted = request.Approve && request.Actual != request.Expected;
+                bool linked = !reader.IsDBNull(8);
+                if (adjusted != linked ||
+                    adjusted && (reader.IsDBNull(9) || reader.GetInt64(9) != (decimal)request.Actual - request.Expected))
+                    throw new InvalidDataException(error);
+                foreach (var item in request.Distribute ?? [])
+                    if (item is null || item.Amount <= 0 || !destinations.TryAdd(item.AccountId, item.Amount))
+                        throw new InvalidDataException(error);
+            }
+            if (!reader.IsDBNull(10) && (reader.IsDBNull(11) ||
+                !destinations.Remove(reader.GetInt64(11), out var amount) || amount != reader.GetInt64(12)))
+                throw new InvalidDataException(error);
+        }
+        if (destinations.Count != 0) throw new InvalidDataException(error);
     }
 
     static void Transform(string input, string output, string password, bool encrypt, byte[] snapshotKey)

@@ -119,7 +119,7 @@ public partial class MainWindow
             vm.Private=true;Go("Dashboard");await pending;await Capture("Privacy");
             if(Body.Children.Count!=1||nav.Content!=null||headerHost.Child!=null)throw new Exception("Private view revealed financial details.");
             if(Money(1000).Contains("10"))throw new Exception("Privacy masking failed.");
-            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • {layoutsChecked} logical display layouts at 125% and 150% • keyboard and accessibility labels • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • bilingual draft and cash counter submissions • regional statements, savings reversals and currency exchange • privacy • dark and light");
+            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • {layoutsChecked} logical display layouts at 125% and 150% • keyboard and accessibility labels • multi-page PDF • startup protection and encrypted archive restore • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • bilingual draft and cash counter submissions • regional statements, savings reversals and currency exchange • privacy • dark and light");
             System.Windows.Application.Current.Shutdown(0);
         }
         catch(Exception ex){File.WriteAllText(Path.Combine(root,"result.txt"),ex.ToString());System.Windows.Application.Current.Shutdown(1);}

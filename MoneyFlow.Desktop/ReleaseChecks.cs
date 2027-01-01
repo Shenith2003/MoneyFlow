@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using MoneyFlow.Infrastructure;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -106,9 +108,43 @@ public partial class MainWindow
         }
     }
 
+    async Task CheckSampleArchive()
+    {
+        if (!demo || !smoke) throw new InvalidOperationException("Requires a sample workspace.");
+        var input = SecretBox(archive: true);
+        if (input.MaxLength != new PasswordBox().MaxLength)
+            throw new InvalidOperationException("Recovery limits differ from the original backup prompt.");
+        input.Password = new string('a', 520) + "උපස්ථ-" + Guid.NewGuid().ToString("N");
+        string phrase = input.Password;
+        input.Clear();
+        if (phrase.Length <= 512) throw new InvalidOperationException("Recovery passphrase was truncated.");
+        var folder = Directory.CreateTempSubdirectory("MoneyFlow-archive-test-");
+        var path = Path.Combine(folder.FullName, "archive.db");
+        await Task.Run(() =>
+        {
+            // Isolate both the source and the restore from every open window.
+            var sample = new Ledger(path);
+            var profile = sample.CreateProfile("Archive check", false);
+            var day = new DateTime(2025, 1, 1);
+            var cash = sample.CreateAccount(new("Cash", AccountKind.Wallet, profile, Created: day), 10_000);
+            var archives = new BackupVault(path);
+            var file = archives.Create(folder.FullName, phrase);
+            if (archives.Verify(file, phrase) != 1) throw new InvalidDataException("Unexpected archive size.");
+            sample.Post(new(Kind.Expense, cash, 3_500, day.AddDays(1), Category: "Food"));
+            var safety = archives.Restore(file, phrase, folder.FullName);
+            var restored = new Ledger(path);
+            restored.Verify();
+            if (restored.Accounts().Single().Balance != 10_000 || archives.Verify(safety, phrase) != 2)
+                throw new InvalidDataException("Recovery or safety backup mismatch.");
+        });
+        foreach (var file in folder.GetFiles()) file.Delete();
+        folder.Delete();
+    }
+
     async Task ExerciseReleaseChecks()
     {
         if (!smoke || !demo) throw new InvalidOperationException("Sample workflows require a temporary workspace.");
+        await CheckSampleArchive();
         var culture = CultureInfo.CurrentCulture;
         var uiCulture = CultureInfo.CurrentUICulture;
         var previousReport = report;

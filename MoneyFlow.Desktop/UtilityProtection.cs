@@ -139,6 +139,7 @@ public partial class MainWindow
         try
         {
             var encrypted = ProtectedData.Protect(clear, null, DataProtectionScope.CurrentUser);
+            if (encrypted.Length > 524_288) throw new InvalidDataException("Security preferences are too large.");
             var tmp = file + "." + Guid.NewGuid().ToString("N") + ".new";
             try
             {
@@ -250,9 +251,11 @@ public partial class MainWindow
     }
 
     readonly HashSet<PasswordBox> visibleSecrets = [];
-    PasswordBox SecretBox()
+    PasswordBox SecretBox(bool archive = false)
     {
-        var box=new PasswordBox { MinHeight = 38, Padding = new Thickness(8), MaxLength = 512 };
+        // The original migration prompt accepts the full WPF password length.
+        // Recovery must never truncate an existing archive's passphrase.
+        var box=new PasswordBox { MinHeight = 38, Padding = new Thickness(8), MaxLength = archive ? 0 : 512 };
         box.Loaded+=(_,_)=>visibleSecrets.Add(box);
         box.Unloaded+=(_,_)=>visibleSecrets.Remove(box);
         return box;
@@ -403,8 +406,8 @@ public partial class MainWindow
 
     void ConfigureBackups(bool schedule)
     {
-        var first = SecretBox();
-        var repeat = SecretBox();
+        var first = SecretBox(archive: !schedule);
+        var repeat = SecretBox(archive: !schedule);
         var frequency = Pick(new[] { 1, 3, 7, 14, 30 }, preferences.BackupDays);
         var fields = Stack(Txt(schedule
             ? Tr("Windows protects the saved passphrase under your user account. Keep a separate copy to restore on another PC.",
@@ -413,12 +416,17 @@ public partial class MainWindow
                 "අවම වශයෙන් අක්ෂර 12ක් තෝරන්න. මුරපදය වෙනම සුරකින්න. නැතිවූ උපස්ථ මුරපදයක් නැවත ලබාගත නොහැක."), 14, Muted),
             Field(Tr("Backup passphrase","උපස්ථ මුරපදය"), first), Field(Tr("Repeat passphrase","මුරපදය නැවත ඇතුළු කරන්න"), repeat));
         if (schedule) Append(fields, [Field(Tr("Interval in days","දින ගණන"), frequency)], 12, 0);
-        if (!Dialog(schedule ? Tr("Automatic backups","ස්වයංක්‍රීය උපස්ථ") : Tr("Encrypted backup","සංකේතනය කළ උපස්ථය"), fields, () =>
+        string password;
+        try
         {
-            BackupVault.ValidatePassword(first.Password);
-            if (first.Password != repeat.Password) throw new ArgumentException("Passphrases differ.");
-        }, schedule ? Tr("Enable and back up","සක්‍රිය කර උපස්ථ කරන්න") : Tr("Create backup","උපස්ථය සාදන්න"))) return;
-        string password = first.Password;
+            if (!Dialog(schedule ? Tr("Automatic backups","ස්වයංක්‍රීය උපස්ථ") : Tr("Encrypted backup","සංකේතනය කළ උපස්ථය"), fields, () =>
+            {
+                BackupVault.ValidatePassword(first.Password);
+                if (first.Password != repeat.Password) throw new ArgumentException("Passphrases differ.");
+            }, schedule ? Tr("Enable and back up","සක්‍රිය කර උපස්ථ කරන්න") : Tr("Create backup","උපස්ථය සාදන්න"))) return;
+            password = first.Password;
+        }
+        finally { first.Clear(); repeat.Clear(); }
         var file = UtilityWork("Creating and verifying backup…", () => vault.Create(preferences.Folder, password, schedule));
         SavePreferences(schedule
             ? preferences with { AutoSecret = password, BackupDays = (int)frequency.SelectedItem, LastAuto = DateTime.Now }
@@ -444,11 +452,16 @@ public partial class MainWindow
             if (picker.ShowDialog(this) != true) return;
             file = picker.FileName;
         }
-        var password = SecretBox();
-        if (!Dialog(Tr("Verify backup","උපස්ථය පරීක්ෂා කරන්න"), Stack(Txt(Path.GetFileName(file), 13, Muted),
-            Field(Tr("Archive passphrase","උපස්ථ මුරපදය"), password)),
-            () => BackupVault.ValidatePassword(password.Password), Tr("Verify","පරීක්ෂා කරන්න"))) return;
-        string key = password.Password;
+        var password = SecretBox(archive: true);
+        string key;
+        try
+        {
+            if (!Dialog(Tr("Verify backup","උපස්ථය පරීක්ෂා කරන්න"), Stack(Txt(Path.GetFileName(file), 13, Muted),
+                Field(Tr("Archive passphrase","උපස්ථ මුරපදය"), password)),
+                () => BackupVault.ValidatePassword(password.Password), Tr("Verify","පරීක්ෂා කරන්න"))) return;
+            key = password.Password;
+        }
+        finally { password.Clear(); }
         // Keep the reviewed file unchanged until the user finishes consent and
         // restoration. The vault reads through separate, read-shared handles.
         using var reviewed = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
