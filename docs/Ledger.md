@@ -54,7 +54,7 @@ Restricted and sealed are independent. A restriction excludes the balance from a
 
 ## Shared balances and contacts
 
-Business profiles → Allocate balance records an effective-dated split of a liquid asset. Enter secondary profile percentages to two decimal places, totaling less than 100. Each secondary amount rounds down to a whole minor unit. The owner keeps any remainder. Save zero for all secondary profiles to remove the allocation going forward. The shared balance report reads the latest allocation at the selected end date and lists each share separately.
+Profiles → Allocate balance records an effective-dated split of a liquid asset. Enter secondary profile percentages to two decimal places, totaling less than 100. Each secondary amount rounds down to a whole minor unit. The owner keeps any remainder. Save zero for all secondary profiles to remove the allocation going forward. The shared balance report reads the latest allocation at the selected end date and lists each share separately.
 
 Allocations give a management view. The original profile retains transaction authority and accounting ownership. Income, expenses, asset statements and combined net worth continue to use the original account exactly once. Contacts belong to one profile. Changing a directory name does not rewrite payees on old receipts.
 

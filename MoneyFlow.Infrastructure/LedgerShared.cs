@@ -14,8 +14,8 @@ public sealed partial class Ledger
         Require(!string.IsNullOrWhiteSpace(contact.Name),"Enter a name.");
         var id=contact.Id;
         if(id==0)
-            id=Scalar(db,tx,"INSERT INTO Contacts(ProfileId,Name,Role,Details) VALUES(@p0,@p1,@p2,@p3) RETURNING Id",
-                contact.ProfileId,contact.Name.Trim(),contact.Role,contact.Details);
+            id=Scalar(db,tx,"INSERT INTO Contacts(ProfileId,Name,Role,Details,Id) VALUES(@p0,@p1,@p2,@p3,@p4) RETURNING Id",
+                contact.ProfileId,contact.Name.Trim(),contact.Role,contact.Details,NextEntityId(db,tx,"Contact"));
         else
         {
             Require(Scalar(db,tx,"SELECT 1 FROM Contacts WHERE Id=@p0 AND ProfileId=@p1",id,contact.ProfileId)==1,"Choose an existing contact.");
@@ -32,8 +32,8 @@ public sealed partial class Ledger
         Require(a.Liquid,"Select an active liquid asset.");
         Require(shares.All(x=>x.Key!=a.ProfileId && x.Value is >=0 and <10000) && shares.Values.Sum()<10000,
             "Secondary shares must total less than 100%. The owner retains the remainder.");
-        var change=Scalar(db,tx,"INSERT INTO AllocationChanges(AccountId,Effective) VALUES(@p0,@p1) RETURNING Id",
-            a.Id,DateTime.Now.Ticks);
+        var change=Scalar(db,tx,"INSERT INTO AllocationChanges(AccountId,Effective,Id) VALUES(@p0,@p1,@p2) RETURNING Id",
+            a.Id,DateTime.Now.Ticks,NextEntityId(db,tx,"AllocationChanges"));
         foreach(var item in shares.Where(x=>x.Value>0))
             Run(db,tx,"INSERT INTO AccountShares(ChangeId,ProfileId,BasisPoints) VALUES(@p0,@p1,@p2)",change,item.Key,item.Value);
         Audit(db,tx,"Allocate","AllocationChanges",change);

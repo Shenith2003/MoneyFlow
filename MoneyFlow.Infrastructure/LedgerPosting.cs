@@ -52,11 +52,8 @@ public sealed partial class Ledger
                 == existing, "Choose a new transaction for the replacement.");
             return existing;
         }
-        Require(!original.Completed && original.Data.Kind != Kind.Opening,
-            "Reverse completed transfers explicitly. Use a balance adjustment for openings.");
-        Require(Scalar(db, tx, "SELECT 1 FROM BillPayments WHERE JournalId=@p0", journalId) == 0 &&
-            string.IsNullOrEmpty(original.Data.Plan),
-            "Reverse linked payments and record the corrected payment in its plan.");
+        CheckIndependentJournal(db,tx,original);
+        Require(CanRemove(replacement),"Use the appropriate workflow for linked transactions.");
         session.Reverse(original, original.Data.Date, reason, null);
         var id = session.Post(replacement);
         CopyReceipts(db,tx,journalId,id);
@@ -194,7 +191,7 @@ public sealed partial class Ledger
             Require(Scalar(db, tx, """
                 SELECT 1 FROM LedgerTransactions f WHERE f.OriginalId=@p0 AND f.Kind='Refund'
                     AND NOT EXISTS(SELECT 1 FROM LedgerTransactions r WHERE r.OriginalId=f.Id AND r.Kind='Reversal'
-                        AND r.Date<=@p1) LIMIT 1
+                        AND (r.Date<=@p1 OR r.Date=f.Date)) LIMIT 1
                 """, original.Id, date) == 0, "Reverse the associated refunds first.");
             var lines = original.Entries.ToList();
             if (original.Completed)
@@ -268,9 +265,9 @@ public sealed partial class Ledger
         private long Append(Posting p, IReadOnlyList<Entry> lines)
         {
             var id = Scalar(db, tx, """
-                INSERT INTO LedgerTransactions(Kind,AccountId,OtherId,OriginalId,Plan,Amount,Date,Data,Key)
-                VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8) RETURNING Id
-                """, p.Kind, p.AccountId, p.OtherId, p.OriginalId, p.Plan, p.Amount, p.Date, JournalData(p), p.Key);
+                INSERT INTO LedgerTransactions(Id,Kind,AccountId,OtherId,OriginalId,Plan,Amount,Date,Data,Key)
+                VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8,@p9) RETURNING Id
+                """, NextEntityId(db,tx,"Journal"), p.Kind, p.AccountId, p.OtherId, p.OriginalId, p.Plan, p.Amount, p.Date, JournalData(p), p.Key);
             foreach (var entry in lines)
             {
                 Run(db, tx, """

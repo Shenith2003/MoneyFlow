@@ -63,9 +63,9 @@ public sealed partial class Ledger
             adjustment = session.Post(new(Kind.Adjustment, a.Id, difference, date,
                 Description: "Balance reconciliation", Notes: request.Notes));
         var id = Scalar(db, tx, """
-            INSERT INTO CashCounts(AccountId,Expected,Actual,Date,Notes,AdjustmentId,Key,Request)
-            VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7) RETURNING Id
-            """, a.Id, expected, request.Actual, date, request.Notes, adjustment, request.Key, data);
+            INSERT INTO CashCounts(Id,AccountId,Expected,Actual,Date,Notes,AdjustmentId,Key,Request)
+            VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8) RETURNING Id
+            """, NextEntityId(db,tx,"CashCount"), a.Id, expected, request.Actual, date, request.Notes, adjustment, request.Key, data);
         foreach (var item in items)
             Run(db, tx, "INSERT INTO CashCountItems(CountId,Value,Quantity,Coin) VALUES(@p0,@p1,@p2,@p3)",
                 id, item.Value, item.Quantity, item.Coin);
@@ -87,10 +87,47 @@ public sealed partial class Ledger
         return id;
     });
 
+    public void DeleteCount(CashCount expected) => ChangeCount(expected,null,"",[]);
+
+    public void EditCount(CashCount expected,long actual,string notes,IReadOnlyList<CountItem> items)
+        => ChangeCount(expected,actual,notes,items);
+
+    void ChangeCount(CashCount expected,long? actual,string notes,IReadOnlyList<CountItem> items) => Write((db,tx) =>
+    {
+        var json=Query(db,tx,"""
+            SELECT Request FROM CashCounts c WHERE Id=@p0 AND AccountId=@p1 AND AdjustmentId IS NULL
+            AND NOT EXISTS(SELECT 1 FROM CountTransfers WHERE CountId=c.Id)
+            """,r=>r.GetString(0),expected.Id,expected.AccountId).SingleOrDefault();
+        var request=json==null?null:JsonSerializer.Deserialize<Reconciliation>(json);
+        Require(request!=null && !request.Open && !request.Close && !(request.Distribute?.Any()??false),
+            "This count is missing or linked to a posting or container opening. Record a new count instead.");
+        Require(request!.AccountId==expected.AccountId && request.Actual==expected.Actual && request.Date==expected.Date &&
+                request.Notes==expected.Notes && request.Expected==expected.Expected && expected.AdjustmentId==null &&
+                (request.Items??[]).SequenceEqual(expected.Items),"This count has changed. Refresh and try again.");
+        Run(db,tx,"DELETE FROM CashCountItems WHERE CountId=@p0",expected.Id);
+        if(actual is long value)
+        {
+            var account=FindAccount(db,tx,expected.AccountId);
+            Require(account.Liability || value>=0,"Actual cash or assets cannot be negative.");
+            Require(!IsDebt(account) || value<=0,"Use a negative amount for an outstanding debt.");
+            Require(items.Count==0 || Count(items)==value,"The denomination total must equal the counted amount.");
+            var next=request with{Actual=value,Notes=notes,Items=items,Approve=false};
+            Run(db,tx,"UPDATE CashCounts SET Actual=@p0,Notes=@p1,Request=@p2 WHERE Id=@p3",
+                value,notes,JsonSerializer.Serialize(next),expected.Id);
+            foreach(var item in items)
+                Run(db,tx,"INSERT INTO CashCountItems(CountId,Value,Quantity,Coin) VALUES(@p0,@p1,@p2,@p3)",
+                    expected.Id,item.Value,item.Quantity,item.Coin);
+        }
+        else Run(db,tx,"DELETE FROM CashCounts WHERE Id=@p0",expected.Id);
+        Audit(db,tx,actual==null?"Delete":"Edit","CashCount",expected.Id);
+        return true;
+    });
+
     public IReadOnlyList<CashCount> Counts(long accountId) => Read(db =>
     {
         using var command = Sql(db, null, """
-            SELECT c.Id,c.Expected,c.Actual,c.Date,c.Notes,c.AdjustmentId,i.Value,i.Quantity,i.Coin
+            SELECT c.Id,c.Expected,c.Actual,c.Date,c.Notes,c.AdjustmentId,i.Value,i.Quantity,i.Coin,
+                   COALESCE(json_extract(c.Request,'$.Open'),0)
             FROM CashCounts c LEFT JOIN CashCountItems i ON i.CountId=c.Id
             WHERE c.AccountId=@p0 ORDER BY c.Date DESC,c.Id DESC,i.Id
             """, accountId);
@@ -104,7 +141,7 @@ public sealed partial class Ledger
             {
                 items = [];
                 result.Add(new(id, accountId, reader.GetInt64(1), reader.GetInt64(2), new(reader.GetInt64(3)),
-                    reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetInt64(5), items));
+                    reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetInt64(5), items,reader.GetBoolean(9)));
             }
             if (!reader.IsDBNull(6)) items.Add(new(reader.GetInt64(6), reader.GetInt32(7), reader.GetBoolean(8)));
         }

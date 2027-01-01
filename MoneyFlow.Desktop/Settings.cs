@@ -64,6 +64,11 @@ public partial class MainWindow
             Card(Stack(Heading(Tr("Software updates","මෘදුකාංග යාවත්කාලීන")),Apart(updates,checkNow),
                 Txt(Tr("Only the public release file is requested. Your records stay on this PC. Updates require your approval and a verified backup.",
                     "GitHub වෙතින් නිකුතු ගොනුව පමණක් ඉල්ලයි. දත්ත මෙහි පවතී. ස්ථාපනයට ඔබේ අනුමැතිය හා තහවුරු කළ උපස්ථයක් අවශ්‍යයි."),13,Muted))),
+            Card(Stack(Heading(Tr("Manage data","දත්ත කළමනාකරණය")),
+                Txt(Tr("Edit or delete one profile in Profiles. Clearing all data removes every profile and returns you to setup.",
+                    "පැතිකඩක් සංස්කරණයට හෝ මැකීමට පැතිකඩ වෙත යන්න. සියලු දත්ත මැකූ විට සෑම පැතිකඩක්ම ඉවත් වී මුල් තිරය දිස්වේ."),13,Muted),
+                Row(Btn(Local("Profiles"),()=>Go("Profiles")), Btn(Tr("Back up now","දැන් උපස්ථ කරන්න"),()=>ConfigureBackups(false)),
+                    RemovalButton(Tr("Clear all data","සියලු දත්ත මකන්න"),()=>ReviewClear(null))))),
             Apart(Txt("MoneyFlow   ·   v"+typeof(MainWindow).Assembly.GetName().Version?.ToString(3)+"   ·   "+Tr("Local workspace","දේශීය දත්ත"),13,Muted),Row(Btn("Check integrity",()=>{UtilityWork("Checking ledger…",()=>{Db.Verify();return true;});Info("Database and ledger checks passed.");}),Btn(Tr("Save changes","සුරකින්න"),Save,true))));
     }
 }

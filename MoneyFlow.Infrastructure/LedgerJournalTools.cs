@@ -17,6 +17,10 @@ public sealed partial class Ledger
 {
     private static void InitializeJournalTools(SqliteConnection db, SqliteTransaction tx)
     {
+        // Existing workspaces prohibited deletion even after the last link was
+        // removed. Replace that trigger in the same transaction as the migration.
+        if(Scalar(db,tx,"SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='ReceiptPermanent' AND instr(sql,'WHEN EXISTS')=0")==1)
+            Run(db,tx,"DROP TRIGGER ReceiptPermanent");
         ApplyMigration(db,tx,"003JournalTools.sql");
         Require(Scalar(db,tx,"SELECT MAX(Version) FROM JournalToolsSchema")==1,"This journal needs a newer version of MoneyFlow.");
     }
@@ -60,6 +64,35 @@ public sealed partial class Ledger
 
     public long Attach(long journalId,Receipt receipt)=>Write((db,tx)=>SaveReceipt(db,tx,journalId,receipt));
 
+    public void DeleteReceipt(long journalId,long fileId)=>Write((db,tx)=>{
+        DetachReceipt(db,tx,journalId,fileId);
+        return true;
+    });
+
+    public long ReplaceReceipt(long journalId,long fileId,Receipt replacement)=>Write((db,tx)=>{
+        replacement.Validate();
+        Require(Scalar(db,tx,"""
+            SELECT 1 FROM ReceiptFiles f JOIN JournalReceipts r ON f.Id=r.FileId
+            WHERE r.JournalId=@p0 AND f.Id<>@p1 AND f.Digest=@p2
+            """,journalId,fileId,SHA256.HashData(replacement.Content))==0,
+            "That receipt is already attached to this transaction.");
+        DetachReceipt(db,tx,journalId,fileId);
+        return SaveReceipt(db,tx,journalId,replacement);
+    });
+
+    private static void DetachReceipt(SqliteConnection db,SqliteTransaction tx,long journalId,long fileId)
+    {
+        Require(Scalar(db,tx,"DELETE FROM JournalReceipts WHERE JournalId=@p0 AND FileId=@p1 RETURNING 1",journalId,fileId)==1,
+            "This receipt is no longer attached. Reopen the transaction.");
+        Audit(db,tx,"Detach","Journal",journalId);
+        // A correction or restored posting can still reference the same file.
+        if(Scalar(db,tx,"""
+            DELETE FROM ReceiptFiles WHERE Id=@p0 AND NOT EXISTS
+                (SELECT 1 FROM JournalReceipts WHERE FileId=@p0) RETURNING 1
+            """,fileId)==1)
+            Audit(db,tx,"Delete","Receipt",fileId);
+    }
+
     private static long SaveReceipt(SqliteConnection db,SqliteTransaction tx,long journalId,Receipt receipt)
     {
         receipt.Validate();
@@ -69,29 +102,49 @@ public sealed partial class Ledger
             WHERE r.JournalId=@p0 AND f.Digest=@p1
             """,journalId,digest);
         if(existing>0)return existing;
-        var file=Scalar(db,tx,"INSERT INTO ReceiptFiles(Name,Content,Digest) VALUES(@p0,@p1,@p2) RETURNING Id",
-            receipt.Name,receipt.Content,digest);
+        var file=Scalar(db,tx,"INSERT INTO ReceiptFiles(Id,Name,Content,Digest) VALUES(@p0,@p1,@p2,@p3) RETURNING Id",
+            NextEntityId(db,tx,"Receipt"),receipt.Name,receipt.Content,digest);
         Run(db,tx,"INSERT INTO JournalReceipts(JournalId,FileId) VALUES(@p0,@p1)",journalId,file);
         Audit(db,tx,"Attach","Journal",journalId);
         return file;
     }
 
     private static void CopyReceipts(SqliteConnection db,SqliteTransaction tx,long fromId,long toId)=>
-        Run(db,tx,"INSERT OR IGNORE INTO JournalReceipts(JournalId,FileId) SELECT @p0,FileId FROM JournalReceipts WHERE JournalId=@p1",toId,fromId);
+        Run(db,tx,"""
+            INSERT OR IGNORE INTO JournalReceipts(JournalId,FileId)
+            SELECT @p0,src.Id FROM JournalReceipts r JOIN ReceiptFiles src ON src.Id=r.FileId
+            WHERE r.JournalId=@p1 AND NOT EXISTS(
+                SELECT 1 FROM JournalReceipts s JOIN ReceiptFiles dst ON dst.Id=s.FileId
+                WHERE s.JournalId=@p0 AND dst.Digest=src.Digest)
+            """,toId,fromId);
+
+    private const string LinkedJournalIds="""
+        SELECT JournalId AS Id FROM BillPayments UNION SELECT TransactionId FROM CountTransfers
+        UNION SELECT AdjustmentId FROM CashCounts WHERE AdjustmentId IS NOT NULL
+        """;
+
+    public HashSet<long> LinkedJournals()=>Read(db=>Query(db,null,LinkedJournalIds,r=>r.GetInt64(0)).ToHashSet());
+
+    private static void CheckIndependentJournal(SqliteConnection db,SqliteTransaction tx,Journal old)
+    {
+        Require(!old.Completed && CanRemove(old.Data) && !old.Reversed,
+            "This entry cannot be changed. Review its linked workflow.");
+        Require(Scalar(db,tx,"SELECT 1 FROM ("+LinkedJournalIds+") WHERE Id=@p0",old.Id)==0,
+            "Use the original workflow for linked bills or cash counts.");
+    }
 
     public static bool CanRemove(Posting p)=>string.IsNullOrEmpty(p.Plan)&&p.Kind is
         Kind.Expense or Kind.Income or Kind.Split or Kind.Transfer or Kind.SavingsDeposit or Kind.SavingsWithdrawal
         or Kind.AtmWithdrawal or Kind.BankDeposit or Kind.CardPurchase or Kind.ServiceCharge or Kind.InterestIncome
-        or Kind.InterestExpense or Kind.Exchange or Kind.OwnerCapital or Kind.OwnerWithdrawal;
+        or Kind.InterestExpense or Kind.Exchange or Kind.OwnerCapital or Kind.OwnerWithdrawal or Kind.Pending
+        or Kind.CardSettlement or Kind.Refund or Kind.LoanGiven or Kind.LoanReceived or Kind.PrincipalPaid
+        or Kind.PrincipalReceived or Kind.Advance or Kind.Reimbursement or Kind.Adjustment or Kind.Valuation;
 
     // A mistake is cancelled at its original instant. Restoring adds a new, validated
     // posting at the same instant. The original and its inverse are always auditable.
     public long RemoveJournal(long id,string reason)=>Write((db,tx)=>{
         var old=FindJournal(db,tx,id);
-        Require(CanRemove(old.Data)&&!old.Reversed,"This entry cannot be removed. Review its linked workflow.");
-        Require(Scalar(db,tx,"SELECT 1 FROM BillPayments WHERE JournalId=@p0",id)==0 &&
-            Scalar(db,tx,"SELECT 1 FROM CountTransfers WHERE TransactionId=@p0",id)==0,
-            "Use the original workflow for linked bills or cash distributions.");
+        CheckIndependentJournal(db,tx,old);
         Require(!string.IsNullOrWhiteSpace(reason),"Give a reason for removing this entry.");
         var session=new PostingSession(db,tx);
         var offset=session.Reverse(old,old.Data.Date,reason.Trim(),null);
@@ -118,7 +171,22 @@ public sealed partial class Ledger
             "This entry has already been restored or is unavailable.");
         var old=FindJournal(db,tx,originalId);
         Require(CanRemove(old.Data)&&old.Reversed,"Invalid recovery record.");
-        var replacement=Post(db,tx,old.Data with{Key=null});
+        var data=old.Data with{Key=null};
+        if(data.Kind==Kind.Refund&&data.OriginalId is long expenseId)
+        {
+            // A restored purchase has a fresh journal ID. Follow exact restores
+            // only. A corrected/replaced purchase must be reviewed separately.
+            while(true)
+            {
+                var restored=Scalar(db,tx,"SELECT RestoredId FROM RemovedJournals WHERE JournalId=@p0",expenseId);
+                if(restored==0)break;
+                Require(restored>expenseId,"Invalid recovery record.");
+                expenseId=restored;
+            }
+            Require(!FindJournal(db,tx,expenseId).Reversed,"Restore the original purchase before restoring its refund.");
+            data=data with{OriginalId=expenseId};
+        }
+        var replacement=Post(db,tx,data);
         CopyReceipts(db,tx,originalId,replacement);
         Run(db,tx,"UPDATE RemovedJournals SET RestoredId=@p0 WHERE JournalId=@p1",replacement,originalId);
         Audit(db,tx,"Restore","Journal",replacement);

@@ -12,7 +12,7 @@ namespace MoneyFlow.Desktop;
 public partial class MainWindow
 {
     // The smoke process owns a fresh, disposable ledger. No handler is attached
-    // to normal dialogs. These two submissions never require external confirmation.
+    // to normal dialogs. Sample submissions never require external confirmation.
     Action<Window>? releaseForm;
 
     void CheckFullScreen()
@@ -182,6 +182,24 @@ public partial class MainWindow
                 vm.Sinhala = sinhala;
                 vm.Currency = "LKR";
                 vm.AccountId = null;
+                var disposable = Db.CreateProfile("Temporary profile", false);
+                var original = Db.Profiles().Single(p=>p.Id==disposable);
+                SubmitSampleForm(()=>EditProfile(original),window=>
+                {
+                    CheckControls<TextBox>(window).Single().Text="Reviewed profile";
+                },Tr("Save","සුරකින්න"));
+                var changed = Db.Profiles().Single(p=>p.Id==disposable && p.Name=="Reviewed profile");
+                var delete = Tr("Delete profile","පැතිකඩ මකන්න");
+                SubmitSampleForm(()=>ReviewClear(changed),window=>
+                {
+                    var input=CheckControls<TextBox>(window).Single();
+                    var remove=CheckControls<Button>(window).Single(b=>Equals(b.Content,delete));
+                    if(remove.IsEnabled)throw new InvalidOperationException("Delete enabled without confirmation.");
+                    input.Text="CLEAR ALL";
+                    if(remove.IsEnabled)throw new InvalidOperationException("Accepted the wrong deletion scope.");
+                    input.Text="DELETE";
+                },delete);
+                if(Db.Profiles().Any(p=>p.Id==disposable))throw new InvalidOperationException("Profile was not deleted.");
                 var owner = Db.CreateProfile(sinhala ? "පරීක්ෂණය" : "Release check", false);
                 vm.ProfileId = owner;
                 var day = new DateTime(2025, 2, 3);

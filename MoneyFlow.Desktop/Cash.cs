@@ -66,10 +66,51 @@ public partial class MainWindow
             var latest=history.FirstOrDefault();
             var last=latest==null?Tr("No counts yet","තවම ගණන් කර නැත"):$"{Local("Last count")}   {Stamp(latest.Date)}   ·   {Money(latest.Actual)}   ·   {Local("Difference")}   {Money(latest.Actual-latest.Expected)}";
             Add(Card(Stack(Apart(Heading(label(a)),Txt(Money(a.Balance),18,Ink,FontWeights.SemiBold)),Txt(last,13,Muted),
-                Row(Btn(a.Sealed?"Open & count":"Compare balance",()=>CountAccount(a,a.Sealed),true),Btn("Count history",()=>Dialog(label(a),
-                    ReportTable(label(a),["When","Expected","Actual","Difference","Adjustment","Notes"],history.Select(c=>new[]{Stamp(c.Date),Money(c.Expected),Money(c.Actual),Money(c.Actual-c.Expected),c.AdjustmentId?.ToString()??"—",Private?"":c.Notes})),width:870)),
+                Row(Btn(a.Sealed?"Open & count":"Compare balance",()=>CountAccount(a,a.Sealed),true),Btn("Count history",()=>CountHistory(a,label(a))),
                 Btn("Account history",()=>AccountHistory(a)),Btn("Missing entry",()=>NewEntry(Kind.Expense,a))))));
         }
+    }
+    void CountHistory(Account a,string label)
+    {
+        var rows=Stack();
+        void Reload()
+        {
+            rows.Children.Clear();
+            var history=Db.Counts(a.Id);
+            if(history.Count==0)rows.Children.Add(Txt(Tr("No counts yet","තවම ගණන් කර නැත")));
+            else rows.Children.Add(Btn(Tr("View table and export","වගුව බලන්න සහ අපනයනය කරන්න"),()=>Dialog(label,
+                ReportTable(label,["When","Expected","Actual","Difference","Adjustment","Notes"],
+                    history.Select(c=>new[]{Stamp(c.Date),Money(c.Expected),Money(c.Actual),Money(c.Actual-c.Expected),
+                        c.AdjustmentId?.ToString()??"—",Private?"":c.Notes})),width:870)));
+            foreach(var c in history)
+            {
+                var caption=$"#{c.Id}   ·   {Stamp(c.Date)}";
+                void Edit()
+                {
+                    var actual=Box(Units(c.Actual)); var notes=Box(c.Notes);
+                    IReadOnlyList<CountItem> items=c.Items;
+                    actual.TextChanged+=(_,_)=>items=[];
+                    var fields=Stack(Txt(Tr("Editing the observation leaves the ledger unchanged. Entering a different amount clears the old breakdown.",
+                        "මෙම සටහන වෙනස් කළත් ගිණුම් ශේෂය වෙනස් නොවේ. අගය වෙනස් කළ විට කලින් ඇතුළත් කළ නෝට්ටු හා කාසි විස්තර මැකේ."),13,Muted),
+                        Field(Local("Actual"),actual),Field(Local("Notes"),notes));
+                    if(Rules.IsCash(a)&&a.Currency=="LKR")
+                        Append(fields,[Btn("Count notes & coins",()=>Counter((n,counts)=>{actual.Text=Units(n);items=counts;}))],8,0);
+                    if(Dialog(caption,fields,()=>Db.EditCount(c,Amount(actual,true,a.Liability),notes.Text,items)))Reload();
+                }
+                var actions=c.AdjustmentId!=null ? Row(Pill(Local("Adjustment")+" #"+c.AdjustmentId)) :
+                    c.OpenedContainer ? Row(Pill(Tr("Container opened","කැටය විවෘත කරන ලදි"))) :
+                    Row(Btn("Edit",Edit),RemovalButton(Tr("Delete","මකන්න"),()=>{
+                        if(!Confirm(caption+"\n"+Tr("Delete this count? The ledger balance stays the same.","මෙම සටහන මකන්නද? ගිණුම් ශේෂය වෙනස් නොවේ.")))return;
+                        Db.DeleteCount(c);Reload();
+                    }));
+                Append(rows,[Apart(Heading(caption),actions),
+                    Txt($"{Local("Expected")}  {Money(c.Expected)}     {Local("Actual")}  {Money(c.Actual)}     {Local("Difference")}  {Money(c.Actual-c.Expected)}"),
+                    Txt(c.Notes,13,Muted),RuleLine()],8,0);
+            }
+        }
+        Reload();
+        Dialog(label,rows,width:740);
+        Refresh();
     }
     void CountAccount(Account a,bool open=false)
     {
@@ -127,10 +168,12 @@ public partial class MainWindow
         if(result>DateTime.Now&&!allowFuture)throw new ArgumentException("Choose a draft or recurring schedule for future activity.");
         return result;
     }
-    void Transfer(Account? source=null,Account? destination=null,Posting? draft=null)
+    void Transfer(Account? source=null,Account? destination=null,Posting? draft=null,long? correction=null)
     {
         var label=ProfileLabels();
         var list=Accounts(true).Where(a=>!a.Liability&&a.Kind!=AccountKind.Receivable).OrderByDescending(a=>a.ProfileId==ProfileId).ThenByDescending(a=>a.Currency==Currency).ToList();
+        if(correction!=null && (draft==null||!list.Any(a=>a.Id==draft.AccountId&&!a.Sealed)||!list.Any(a=>a.Id==draft.OtherId)))
+            throw new ArgumentException(Tr("Restore both accounts and open any sealed source first.","පළමුව ගිණුම් දෙකම සක්‍රිය කර මුද්‍රා කළ මූලාශ්‍රයක් ඇත්නම් එය විවෘත කරන්න."));
         if(list.Count<2){Info("A transfer needs two active asset accounts. Add the other account first.");EditAccount();return;}
         var src=source??list.FirstOrDefault(a=>a.Id==draft?.AccountId)??list.FirstOrDefault(a=>!a.Sealed&&a.Id!=destination?.Id);
         var dest=destination??list.FirstOrDefault(a=>a.Id==draft?.OtherId)??list.FirstOrDefault(a=>a.Id!=src?.Id);
@@ -140,6 +183,7 @@ public partial class MainWindow
         var rate=Box(draft?.Rate>0?draft.Rate.ToString(CultureInfo.InvariantCulture):"");
         var received=Box(draft?.Received is long actual?Units(actual):"");
         var pending=Check("Pending • hold in transit until completion",draft?.Kind==Kind.Pending);
+        var description=Box(draft?.Description??"");
         var notes=Box(draft?.Notes??""); var reference=Box(draft?.Reference??"");var path=Box(draft?.Attachment??"");path.Tag=draft?.NewReceipt;
         var exchange=Pair(Field("Destination units per source unit",rate),Field("Actual received • optional",received));
         var presets=Row();
@@ -147,7 +191,13 @@ public partial class MainWindow
         {
             var b=Btn(Units(v),()=>amount.Text=Units(v));b.Padding=new Thickness(10,6,10,6); Append(presets,[b],0,6);
         }
-        List<CountItem>? items=null;
+        string Breakdown(IEnumerable<CountItem> counts)=>"\n"+string.Join(", ",counts.Select(i=>$"{i.Quantity} × {Units(i.Value)} {(i.Coin?"coins":"notes")}"));
+        List<CountItem>? items=correction!=null?draft?.Denominations?.ToList():null;
+        if(items!=null)
+        {
+            var old=Breakdown(items);
+            if(notes.Text.EndsWith(old,StringComparison.Ordinal))notes.Text=notes.Text[..^old.Length];
+        }
         amount.TextChanged+=(_,_)=>items=null;
         Append(presets,[Btn("Count",()=>Counter((n,c)=>{amount.Text=Units(n);items=c;}))],0,6);
         var balances=Txt("",13,Good,FontWeights.SemiBold);
@@ -160,30 +210,62 @@ public partial class MainWindow
             presets.Visibility=s.Currency=="LKR"&&(s.Physical||t.Physical)?Visibility.Visible:Visibility.Collapsed;
             balances.Text=$"{label(s)}   {Money(s.Balance,s.Currency)}     →     {label(t)}   {Money(t.Balance,t.Currency)}";
         }
-        from.SelectionChanged+=(_,_)=>Present(); to.SelectionChanged+=(_,_)=>Present(); Present();
+        from.SelectionChanged+=(_,_)=>{items=null;Present();}; to.SelectionChanged+=(_,_)=>{items=null;Present();}; Present();
         var panel=Stack(Pair(Field(Tr("From account","මුදල් යවන ගිණුම"),from),Field(Tr("To account","ලබන ගිණුම"),to)),balances,
             Pair(Field(Tr("Amount","මුදල"),amount),Field(Tr("Separate fee","ගාස්තු"),fee)),presets,exchange,Pair(Field("Date",day),Field("Time",time)),pending,
-            Pair(Field("Reference",reference),Field("Notes / reason",notes)),Attachment(path));
+            Field(Tr("Description","විස්තරය"),description),Pair(Field("Reference",reference),Field("Notes / reason",notes)));
+        if(correction==null)Append(panel,[Attachment(path)],8,0);
+        else Append(panel,[Txt(Tr("Existing receipts follow this edit. Open the journal to replace or delete files.",
+            "දැනට ඇති රිසිට්පත් රඳවා ගනී. ඒවා වෙනස් කිරීමට හෝ මැකීමට ගනුදෙනුව විවෘත කරන්න."),13,Muted)],8,0);
+        // A correction cancels the old transfer before posting the replacement.
+        // Include the removed fee and actual FX proceeds in the new balances.
+        long Baseline(Account account)
+        {
+            if(correction==null||draft==null)return account.Balance;
+            if(account.Id==draft.AccountId)return checked(account.Balance+draft.Amount+draft.Fee);
+            if(account.Id!=draft.OtherId||draft.Kind==Kind.Pending)return account.Balance;
+            var credit=draft.Kind==Kind.Exchange?Rules.Exchange(draft.Amount,draft.Rate,draft.Received).Received:draft.Amount;
+            return checked(account.Balance-credit);
+        }
         var key=Guid.NewGuid().ToString();
-        if(Dialog(Tr("Move money","මුදල් මාරු කරන්න"),panel,()=>{
+        if(Dialog(correction==null?Tr("Move money","මුදල් මාරු කරන්න"):Tr("Edit transfer #","මුදල් මාරුව සංස්කරණය කරන්න #")+correction,panel,()=>{
             var s=Selected<Account>(from);var t=Selected<Account>(to);
             if(s.Id==t.Id)throw new ArgumentException("Choose two different accounts.");
             bool fx=s.Currency!=t.Currency,wait=!fx&&pending.IsChecked==true;
             var quantity=Amount(amount);var charge=Amount(fee,true);
-            if(quantity+charge>s.Balance)throw new ArgumentException("The amount plus fees exceeds the source balance.");
+            var debit=checked(quantity+charge);
+            if(debit>Baseline(s))throw new ArgumentException("The amount plus fees exceeds the source balance.");
             decimal quote=0;
             if(fx&&!decimal.TryParse(rate.Text,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out quote))throw new ArgumentException("Enter the exchange rate.");
             long? got=fx&&!string.IsNullOrWhiteSpace(received.Text)?Amount(received):null;
             var proceeds=fx?Rules.Exchange(quantity,quote,got).Received:quantity;
             Kind type=fx?Kind.Exchange:wait?Kind.Pending:t.Physical?Kind.SavingsDeposit:s.Physical?Kind.SavingsWithdrawal:
                 Rules.IsBank(s)&&Rules.IsCash(t)?Kind.AtmWithdrawal:Rules.IsCash(s)&&Rules.IsBank(t)?Kind.BankDeposit:Kind.Transfer;
-            var breakdown=items==null?"":"\n"+string.Join(", ",items.Select(i=>$"{i.Quantity} × {Units(i.Value)} {(i.Coin?"coins":"notes")}"));
-            var p=new Posting(type,s.Id,quantity,When(day,time),t.Id,charge,Description:draft?.Description??"",Reference:reference.Text,Notes:notes.Text+breakdown,Attachment:path.Text,Rate:quote,Received:got,Key:key,Status:wait?"Pending":"Cleared",Denominations:items){NewReceipt=path.Tag as Receipt};
-            var preview=$"{PlanActivity(type)}  ·  {Stamp(p.Date)}\n\n{label(s)}   {Money(s.Balance,s.Currency)}  →  {Money(s.Balance-quantity-charge,s.Currency)}\n{label(t)}   {Money(t.Balance,t.Currency)}  →  {Money(t.Balance+(wait?0:proceeds),t.Currency)}\n\n{Tr("Transfer","මාරුව")}   {Money(quantity,s.Currency)}\n{Tr("Fee","ගාස්තුව")}   {Money(charge,s.Currency)}";
+            if(correction!=null&&draft!=null&&s.Id==draft.AccountId&&t.Id==draft.OtherId&&(draft.Kind==Kind.Pending)==wait)
+                type=draft.Kind;
+            var date=When(day,time);
+            if(correction!=null)date=PreserveInstant(date,when);
+            var p=new Posting(type,s.Id,quantity,date,t.Id,charge,Category:draft?.Category??"",Description:description.Text,
+                Reference:reference.Text,Notes:notes.Text+(items==null?"":Breakdown(items)),Party:draft?.Party??"",Tags:draft?.Tags??"",
+                Method:draft?.Method??"",Attachment:path.Text,Rate:quote,Received:got,Key:key,
+                Status:wait?"Pending":draft?.Status=="Reconciled"?"Reconciled":"Cleared",Denominations:items){NewReceipt=path.Tag as Receipt};
+            var affected=new List<Account>{s,t};
+            if(correction!=null)affected.AddRange(list.Where(a=>a.Id==draft!.AccountId||a.Id==draft.OtherId));
+            var preview=$"{PlanActivity(type)}  ·  {Stamp(p.Date)}\n";
+            foreach(var a in affected.DistinctBy(a=>a.Id))
+            {
+                var balance=checked(Baseline(a)+(a.Id==s.Id?-debit:a.Id==t.Id&&!wait?proceeds:0));
+                preview+=$"\n{label(a)}   {Money(a.Balance,a.Currency)}  →  {Money(balance,a.Currency)}";
+            }
+            preview+=$"\n\n{Tr("Transfer","මාරුව")}   {Money(quantity,s.Currency)}\n{Tr("Fee","ගාස්තුව")}   {Money(charge,s.Currency)}";
             if(wait)preview+=Tr("\nIn transit until completed","\nසම්පූර්ණ වන තෙක් මාර්ගස්ථව පවතී");
             if(fx)preview+=$"\n{Tr("Rate","විනිමය අනුපාතය")}   {quote}\n{Tr("Exchange difference","විනිමය වෙනස")}   {Money(Rules.Exchange(quantity,quote,got).GainLoss,t.Currency)}";
             if(t.Physical&&Rules.IsBank(s))preview+=Tr("\nConfirm physical cash has been moved.","\nසැබැවින්ම මුදල් මාරු කළ බව තහවුරු කරන්න.");
-            VerifyDuplicate(p);RequireConsent(preview+Tr("\n\nConfirm transfer?","\n\nමුදල් මාරුව තහවුරු කරනවාද?"));Db.Post(p);
+            VerifyDuplicate(p,correction);
+            RequireConsent(preview+"\n\n"+(correction==null?Tr("Confirm transfer?","මුදල් මාරුව තහවුරු කරනවාද?"):
+                Tr("Reverse the old entry and post this replacement?","පෙර ගනුදෙනුව ආපසු හරවා මෙම ගනුදෙනුව සටහන් කරන්නද?")));
+            if(correction==null)Db.Post(p);
+            else Db.Correct(correction.Value,p,"Correction of #"+correction);
         },"Preview transfer",620))Refresh();
     }
 }

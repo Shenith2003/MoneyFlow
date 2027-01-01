@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 • Profiles and data management
+
+- Rename a profile, change its type or permanently delete an independent profile. Clear the entire active workspace separately in Settings. Both actions show the affected records and require typed confirmation.
+- Edit eligible entries and transfers, update saved drafts and templates, and replace or detach receipts. Review standalone cash observations without changing the ledger.
+- Delete unused accounts and contacts. Move linked debts to another contact before deletion. Edit or delete plans while keeping posted expenses, loan balances and payment history.
+- The first launch updates receipt deletion rules and adds an index to prevent ID reuse. Upgrading the program does not invoke either clearing action.
+
 ## 1.2.0 • Variable bills, installments and updates
 
 - Edit bills and subscriptions, enter an invoice amount separately from the current payment and correct a previously paid bill total. Track KOKO Pay, Mint Pay and PayZy schedules locally.

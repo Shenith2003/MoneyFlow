@@ -131,18 +131,21 @@ public sealed partial class Ledger
         Run(db, tx, "INSERT INTO PlanningSchema(Version) VALUES(2)");
     }
 
-    internal List<Plan> ReadPlans(long? profileId) => Read(db => Query(db, null, """
+    internal List<Plan> ReadPlans(long? profileId) => Read(db => ReadPlans(db, null, profileId, null));
+
+    static List<Plan> ReadPlans(SqliteConnection db, SqliteTransaction? tx, long? profileId, long? planId) =>
+        Query(db, tx, """
         SELECT p.Id, p.Type, p.Name, p.ProfileId, p.Currency, p.Start, p.Amount, p.Cycle, p.LastDate, p.Interval,
             p.Increase, p.Category, p.Notes, p.Reminder, p.Carry, p.Principal, p.CancelledAt,
             (SELECT group_concat(AccountId) FROM PlanAccounts WHERE PlanId=p.Id),
             p.Provider,p.Installments,p.Revision
-        FROM Plans p WHERE (@p0 IS NULL OR p.ProfileId=@p0) ORDER BY p.Id DESC
+        FROM Plans p WHERE (@p0 IS NULL OR p.ProfileId=@p0) AND (@p1 IS NULL OR p.Id=@p1) ORDER BY p.Id DESC
         """, r => new Plan(Enum.Parse<PlanType>(r.GetString(1)), r.GetString(2), r.GetInt64(3), r.GetString(4),
             new(new(r.GetInt64(5)), r.GetInt64(6), Enum.Parse<Cycle>(r.GetString(7)),
                 r.IsDBNull(8) ? null : new(r.GetInt64(8)), r.GetInt32(9), r.GetInt64(10)),
             r.IsDBNull(17) ? [] : r.GetString(17).Split(',').Select(long.Parse).ToArray(),
             r.GetString(11), r.GetString(12), r.GetBoolean(13), r.GetBoolean(14), r.GetInt64(15), r.GetInt64(0),
-            r.IsDBNull(16) ? null : new(r.GetInt64(16)),r.GetString(18),r.GetInt32(19),r.GetInt64(20)), profileId));
+            r.IsDBNull(16) ? null : new(r.GetInt64(16)),r.GetString(18),r.GetInt32(19),r.GetInt64(20)), profileId, planId);
 
     private static Schedule ValidatePlan(Plan p)
     {
@@ -170,28 +173,44 @@ public sealed partial class Ledger
         return s;
     }
 
+    static void CheckBudget(SqliteConnection db, SqliteTransaction tx, Plan p, long except)
+    {
+        if (p.Type == PlanType.Budget && Scalar(db, tx, """
+            SELECT COUNT(*) FROM Plans WHERE Type='Budget' AND ProfileId=@p0 AND Currency=@p1
+                AND Category=@p2 COLLATE NOCASE AND Cycle=@p3 AND CancelledAt IS NULL AND Id<>@p4
+            """, p.ProfileId, p.Currency, p.Category.Trim(), p.Schedule.Cycle, except) != 0)
+            throw new ArgumentException("An active budget already covers this category and period.");
+    }
+
     internal static long InsertPlan(SqliteConnection db, SqliteTransaction tx, Plan p)
     {
         var s = ValidatePlan(p);
-        if (p.Type == PlanType.Budget && Scalar(db, tx, """
-            SELECT COUNT(*) FROM Plans WHERE Type='Budget' AND ProfileId=@p0 AND Currency=@p1
-                AND Category=@p2 COLLATE NOCASE AND Cycle=@p3 AND CancelledAt IS NULL
-            """, p.ProfileId, p.Currency, p.Category.Trim(), s.Cycle) != 0)
-            throw new ArgumentException("An active budget already covers this category and period.");
-        long id = Scalar(db, tx, """
-            INSERT INTO Plans(Type,Name,ProfileId,Currency,Start,Amount,Cycle,LastDate,Interval,Increase,
+        CheckBudget(db, tx, p, 0);
+        // Journal references such as Loan/42 survive schedule deletion.
+        long id = NextEntityId(db, tx, "Plan");
+        Run(db, tx, """
+            INSERT INTO Plans(Id,Type,Name,ProfileId,Currency,Start,Amount,Cycle,LastDate,Interval,Increase,
                 Category,Notes,Reminder,Carry,Principal,Provider,Installments)
-            VALUES(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8,@p9,@p10,@p11,@p12,@p13,@p14,@p15,@p16) RETURNING Id
+            VALUES(@p17,@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8,@p9,@p10,@p11,@p12,@p13,@p14,@p15,@p16)
             """, p.Type, p.Name.Trim(), p.ProfileId, p.Currency, s.Start.Date, s.Amount, s.Cycle, s.End?.Date,
-            s.Interval, s.Increase, p.Category.Trim(), p.Notes, p.Reminder, p.Carry, p.Principal,p.Provider,p.Installments);
+            s.Interval, s.Increase, p.Category.Trim(), p.Notes, p.Reminder, p.Carry, p.Principal,p.Provider,p.Installments,id);
+        LinkPlanAccounts(db, tx, p, id);
+        Audit(db, tx, "Create", "Plan", id);
+        return id;
+    }
+
+    static void LinkPlanAccounts(SqliteConnection db, SqliteTransaction tx, Plan p, long id)
+    {
         foreach (long account in p.AccountIds)
         {
             var rows = Query(db, tx, """
-                SELECT Kind FROM Accounts WHERE Id=@p0 AND ProfileId=@p1 AND Currency=@p2 AND Archived=0 AND Closed=0
-                """, r => Enum.Parse<AccountKind>(r.GetString(0)), account, p.ProfileId, p.Currency);
+                SELECT Kind, Created FROM Accounts WHERE Id=@p0 AND ProfileId=@p1 AND Currency=@p2 AND Archived=0 AND Closed=0
+                """, r => (Kind: Enum.Parse<AccountKind>(r.GetString(0)), Created: new DateTime(r.GetInt64(1))), account, p.ProfileId, p.Currency);
             if (rows.Count == 0)
                 throw new ArgumentException("All accounts must be active, with the same currency and profile.");
-            var a = new Account("", rows[0], p.ProfileId);
+            var a = new Account("", rows[0].Kind, p.ProfileId);
+            if (p.Type is PlanType.Challenge or PlanType.Loan && p.Schedule.Start.Date < rows[0].Created.Date)
+                throw new ArgumentException("Choose a start date on or after account opening.");
             if (p.Type == PlanType.Challenge && !a.Physical || p.Type == PlanType.Goal &&
                 !a.Liquid && a.Kind is not (AccountKind.FixedDeposit or AccountKind.Investment))
                 throw new ArgumentException("Choose a savings account or a physical container.");
@@ -202,14 +221,14 @@ public sealed partial class Ledger
                 throw new ArgumentException("Stop the current challenge before starting a new one.");
             Run(db, tx, "INSERT INTO PlanAccounts(PlanId,AccountId) VALUES(@p0,@p1)", id, account);
         }
-        Audit(db, tx, "Create", "Plan", id);
-        return id;
     }
 
-    internal void StopPlan(long id) => Write((db, tx) =>
+    internal void StopPlan(long id, long? revision = null) => Write((db, tx) =>
     {
-        if (Scalar(db, tx, "UPDATE Plans SET CancelledAt=@p0 WHERE Id=@p1 AND CancelledAt IS NULL AND Type!='Loan' RETURNING Id",
-            DateTime.Now, id) == 0) throw new ArgumentException("Choose an active schedule.");
+        if (Scalar(db, tx, """
+            UPDATE Plans SET CancelledAt=@p0, Revision=Revision+1
+            WHERE Id=@p1 AND (@p2 IS NULL OR Revision=@p2) AND CancelledAt IS NULL AND Type!='Loan' RETURNING Id
+            """,DateTime.Now, id, revision) == 0) throw new ArgumentException("Choose an active schedule.");
         Audit(db, tx, "Cancel", "Plan", id);
         return true;
     });

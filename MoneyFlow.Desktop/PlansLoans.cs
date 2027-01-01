@@ -64,6 +64,15 @@ public partial class MainWindow
         var actions = Row(Btn(Tr("Details & payments","විස්තර සහ ගෙවීම්"), () => DebtHistory(a,plan)),
             Btn(person == null ? Tr("Assign person","පුද්ගලයා තෝරන්න") : Tr("Change person","පුද්ගලයා වෙනස් කරන්න"),
                 () => AssignDebtPerson(a,person)));
+        if (!a.Archived && !a.Closed)
+        {
+            Append(actions,[Btn(Tr("Edit account","ගිණුම සංස්කරණය"),()=>EditAccount(a))],0,8);
+            if (plan != null)
+                Append(actions,[Btn(Tr("Edit terms","කොන්දේසි සංස්කරණය"),()=>EditLoanTerms(plan,a))],0,8);
+        }
+        if (plan != null)
+            Append(actions,[Btn(Tr("Delete schedule","සැලසුම මකන්න"),()=>DeletePlan(plan))],0,8);
+        Append(actions,[Btn(Tr("Delete account","ගිණුම මකන්න"),()=>DeleteAccount(a))],0,8);
         if (!a.Archived && balance > 0)
             Append(actions,[Btn(a.Liability ? Tr("Make payment","ගෙවීමක් කරන්න") : Tr("Receive payment","ගෙවීමක් ලැබීම"),
                 () =>
@@ -103,6 +112,51 @@ public partial class MainWindow
 
     void NewLoan() => NewLoanFor(null);
 
+    int LoanInterval(ComboBox cycle, TextBox days)
+    {
+        if (BillPeriods[cycle.SelectedIndex] != Cycle.CustomDays) return 1;
+        if (!int.TryParse(days.Text,out int value) || value is < 1 or > 3650)
+            throw new ArgumentException(Tr("Enter an interval of 1 to 3650 days.","දින 1 සිට 3650 දක්වා පරතරයක් ඇතුළත් කරන්න."));
+        return value;
+    }
+
+    FrameworkElement LoanFrequencyFields(ComboBox cycle, TextBox installment, TextBox days)
+    {
+        var amount = Field(Tr("Principal per installment","වාරිකයක මූලික මුදල"),installment);
+        var interval = Field(Tr("Every (days)","දින ගණන"),days);
+        void Update()
+        {
+            amount.Visibility = cycle.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+            interval.Visibility = BillPeriods[cycle.SelectedIndex] == Cycle.CustomDays ? Visibility.Visible : Visibility.Collapsed;
+        }
+        Update();
+        cycle.SelectionChanged += (_,_) => Update();
+        return Stack(amount,interval);
+    }
+
+    void EditLoanTerms(Plan p, Account account)
+    {
+        var due = Day(p.Schedule.Start);
+        var cycle = FrequencyPicker(BillPeriods,p.Schedule.Cycle);
+        var installment = Box(PlanValue(p.Schedule.Amount));
+        var days = Box((p.Schedule.Cycle == Cycle.CustomDays ? p.Schedule.Interval : 14).ToString());
+        var notes = Box(p.Notes);
+        var reminder = Check(Tr("Remind me before installments","වාරික සඳහා සිහිපත් කරන්න"),p.Reminder);
+        if (Dialog(Tr("Edit repayment terms","ආපසු ගෙවීමේ කොන්දේසි සංස්කරණය"),Stack(
+            Heading(account.Name), Txt($"{Tr("Original principal","මුල් ණය මුදල")}   {Money(p.Principal)}"),
+            Pair(Field(Tr("First due date","පළමු නියමිත දිනය"),due),Field(Tr("Repayment","ආපසු ගෙවීම"),cycle)),
+            LoanFrequencyFields(cycle,installment,days),Field(Tr("Interest terms and notes","පොලී හා සටහන්"),notes),reminder,
+            Txt(Tr("The new schedule starts at the first due date. Principal already repaid is applied to the earliest installments. Recorded payments stay unchanged.",
+                "නව සැලසුම පළමු නියමිත දින සිට ආරම්භ වේ. පියවා ඇති මුල් මුදල පළමු වාරිකවලට යෙදේ. සටහන් කළ ගෙවීම් වෙනස් නොවේ."),13,Muted)),()=>
+        {
+            var amount = cycle.SelectedIndex == 0 ? p.Principal : Amount(installment);
+            if (amount > p.Principal) throw new ArgumentException(Tr("A payment cannot exceed the principal.","වාරිකය මුල් මුදල ඉක්මවිය නොහැක."));
+            if (PlanDate(due) < account.Created.Date) throw new ArgumentException(Tr("Choose a due date on or after the loan start.","ණය ආරම්භ කළ දිනය හෝ ඉන් පසු දිනයක් තෝරන්න."));
+            Plans.Edit(p with { Name = account.Name, Notes = notes.Text, Reminder = reminder.IsChecked == true,
+                Schedule = new(PlanDate(due),amount,BillPeriods[cycle.SelectedIndex],Interval:LoanInterval(cycle,days)) });
+        })) Refresh();
+    }
+
     void NewLoanFor(Contact? person)
     {
         var reference = Box();
@@ -141,9 +195,8 @@ public partial class MainWindow
         var start = Day(); var due = Day(DateTime.Today.AddMonths(1));
         var cycle = FrequencyPicker(BillPeriods);
         var installment = Box();
-        var values = Field(Tr("Principal per installment","වාරිකයක මූලික මුදල"),installment);
-        values.Visibility = Visibility.Collapsed;
-        cycle.SelectionChanged += (_,_) => values.Visibility = cycle.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var days = Box("14");
+        var values = LoanFrequencyFields(cycle,installment,days);
         var notes = Box();
         var remind = Check(Tr("Remind me before installments","වාරික සඳහා සිහිපත් කරන්න"),true);
         var key = PlanKey();
@@ -157,6 +210,7 @@ public partial class MainWindow
             {
                 long amount = Amount(principal);
                 long part = cycle.SelectedIndex == 0 ? amount : Amount(installment);
+                var interval = LoanInterval(cycle,days);
                 var type = mode.SelectedIndex switch { 1 or 2 or 5 => AccountKind.Receivable, 3 or 6 => AccountKind.Payable, _ => AccountKind.Loan };
                 var source = mode.SelectedIndex < 4 ? PlanAccount(cash) : null;
                 if (part > amount) throw new ArgumentException(Tr("A payment cannot exceed the principal.","වාරිකය මුල් මුදල ඉක්මවිය නොහැක."));
@@ -165,7 +219,7 @@ public partial class MainWindow
                 var label = string.IsNullOrWhiteSpace(reference.Text) ? name.Text.Trim() : $"{name.Text.Trim()} · {reference.Text.Trim()}";
                 RequireConsent($"{mode.SelectedItem}   ·   {label}\n{Money(amount)}   ·   {source?.Name ?? Tr("Opening balance","ආරම්භක ශේෂය")}");
                 Plans.StartLoan(new(PlanType.Loan,name.Text,PlanOwner(profile),Currency,
-                    new(PlanDate(due),part,BillPeriods[cycle.SelectedIndex]),[], modes[mode.SelectedIndex], notes.Text,
+                    new(PlanDate(due),part,BillPeriods[cycle.SelectedIndex],Interval:interval),[], modes[mode.SelectedIndex], notes.Text,
                     remind.IsChecked == true, Principal:amount),PlanPostingTime(start),type,source?.Id,key,person?.Id,reference.Text);
             },Tr("Record loan","ණය සටහන් කරන්න"),620)) Refresh();
     }
@@ -201,8 +255,9 @@ public partial class MainWindow
                 Append(rows,[Apart(Txt(DateLabel(next.Date),14,next.Date < DateTime.Today ? Bad : Ink),Txt(Money(next.Remaining)))],8,0);
         }
         Append(rows,[RuleLine(),Heading(Tr("Account history","ගිණුම් ඉතිහාසය"))],12,0);
+        string? reference = plan == null ? Plans.RetiredLoanReference(account.Id) : $"Loan/{plan.Id}";
         foreach (var j in Db.History().Where(j => j.Entries.Any(e => e.AccountId == account.Id)
-            || (plan != null && j.Data.Plan == $"Loan/{plan.Id}")))
+            || (reference != null && j.Data.Plan == reference)))
             Append(rows,[Apart(Txt($"{DateLabel(j.Data.Date)}  ·  {PlanActivity(j.Data.Kind)}" + (j.Reversed ? "  ·  "+PlanState("Reversed") : "")),
                 Txt(Money(Math.Abs(j.Data.Amount))))],8,0);
         Dialog(account.Name,rows);
@@ -235,6 +290,14 @@ public partial class MainWindow
             }
             else
                 Append(row,[Txt(label + (account.Restricted || account.Sealed ? "    ·    " + Tr("Restricted","සීමා සහිත") : ""),14,Muted)],8,0);
+            if (account.Kind != AccountKind.InTransit)
+            {
+                var manage = Row();
+                if (!account.Archived && !account.Closed)
+                    Append(manage,[Btn(Tr("Edit account","ගිණුම සංස්කරණය"),()=>EditAccount(account))],0,8);
+                Append(manage,[Btn(Tr("Delete account","ගිණුම මකන්න"),()=>DeleteAccount(account))],0,8);
+                Append(row,[manage],8,0);
+            }
             Add(Card(row));
         }
     }

@@ -47,8 +47,8 @@ public sealed partial class Ledger
             "Select a current contact in this profile.");
         if (existing.Id != 0) return existing;
         long id = Scalar(db, tx, """
-            INSERT INTO Contacts(ProfileId,Name,Role,Details) VALUES(@p0,@p1,'Personal','') RETURNING Id
-            """, profileId, name);
+            INSERT INTO Contacts(Id,ProfileId,Name,Role,Details) VALUES(@p0,@p1,@p2,'Personal','') RETURNING Id
+            """, NextEntityId(db, tx, "Contact"), profileId, name);
         Audit(db, tx, "Create", "Contact", id);
         return (id, name);
     }
@@ -152,8 +152,8 @@ public sealed partial class Ledger
         Require(!string.IsNullOrWhiteSpace(name), "Enter a profile name.");
         Require(Scalar(db, tx, "SELECT Id FROM Profiles WHERE Name=@p0", name.Trim()) == 0,
             "This profile name is already in use.");
-        var id = Scalar(db, tx, "INSERT INTO Profiles(Name,Business) VALUES(@p0,@p1) RETURNING Id",
-            name.Trim(), business);
+        var id = Scalar(db, tx, "INSERT INTO Profiles(Id,Name,Business) VALUES(@p0,@p1,@p2) RETURNING Id",
+            NextEntityId(db,tx,"Profile"), name.Trim(), business);
         Audit(db, tx, "Create", "Profile", id);
         return id;
     }
@@ -244,10 +244,10 @@ public sealed partial class Ledger
             Created = account.Created == default ? DateTime.Today : account.Created };
         ValidateAccount(db, tx, a);
         var id = Scalar(db, tx, """
-            INSERT INTO Accounts(Name,Kind,ProfileId,Currency,Created,Restricted,Archived,Closed,Color,Icon,Notes,Bank,Number)
-            VALUES(@p0,@p1,@p2,@p3,@p4,@p5,0,0,@p6,@p7,@p8,@p9,@p10) RETURNING Id
+            INSERT INTO Accounts(Name,Kind,ProfileId,Currency,Created,Restricted,Archived,Closed,Color,Icon,Notes,Bank,Number,Id)
+            VALUES(@p0,@p1,@p2,@p3,@p4,@p5,0,0,@p6,@p7,@p8,@p9,@p10,@p11) RETURNING Id
             """, a.Name.Trim(), a.Kind, a.ProfileId, a.Currency, a.Created, a.Restricted,
-            a.Color, a.Icon, a.Notes, a.Bank, a.Number);
+            a.Color, a.Icon, a.Notes, a.Bank, a.Number, NextEntityId(db, tx, "Account"));
         SaveContainer(db, tx, a with { Id = id });
         Audit(db, tx, "Create", "Account", id);
         return id;

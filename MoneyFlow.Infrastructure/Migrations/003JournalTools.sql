@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS JournalReceipts(
     FileId INTEGER NOT NULL REFERENCES ReceiptFiles(Id),
     PRIMARY KEY(JournalId,FileId)
 ) STRICT;
+CREATE INDEX IF NOT EXISTS JournalsByFile ON JournalReceipts(FileId);
 CREATE TABLE IF NOT EXISTS RemovedJournals(
     JournalId INTEGER PRIMARY KEY REFERENCES LedgerTransactions(Id),
     OffsetId INTEGER NOT NULL UNIQUE REFERENCES LedgerTransactions(Id),
@@ -27,4 +28,5 @@ CREATE TABLE IF NOT EXISTS CategoryPaths(
 CREATE TRIGGER IF NOT EXISTS ReceiptFrozen BEFORE UPDATE ON ReceiptFiles
 BEGIN SELECT RAISE(ABORT,'A journal receipt cannot be edited.'); END;
 CREATE TRIGGER IF NOT EXISTS ReceiptPermanent BEFORE DELETE ON ReceiptFiles
+WHEN EXISTS(SELECT 1 FROM JournalReceipts WHERE FileId=OLD.Id)
 BEGIN SELECT RAISE(ABORT,'A journal receipt cannot be deleted.'); END;

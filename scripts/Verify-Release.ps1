@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$SelfSigned)
+param([switch]$SelfSigned,[switch]$ArtifactsOnly)
 . "$PSScriptRoot/Signing.ps1"
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
@@ -57,5 +57,9 @@ try {
 Write-Output "Release digests and ZIP verified for commit $head."
 & powershell.exe -NoProfile -File (Join-Path $PSScriptRoot "SecurityAudit.ps1") -Directory $scan
 if ($LASTEXITCODE -ne 0) { throw "Release security checks failed." }
-& "$PSScriptRoot/Test-Installer.ps1"
+if ($ArtifactsOnly) {
+    Write-Output "Artifact checks complete. No installer lifecycle tests were run by this command."
+} else {
+    & "$PSScriptRoot/Test-Installer.ps1"
+}
 Write-Output "Installation and installed executable checks passed."

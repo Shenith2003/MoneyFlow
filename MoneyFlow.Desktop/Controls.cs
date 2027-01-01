@@ -171,7 +171,8 @@ public partial class MainWindow
     void Info(string message) => MessageBox.Show(Host,Local(message),"MoneyFlow",MessageBoxButton.OK,MessageBoxImage.Information);
     bool Confirm(string message) => MessageBox.Show(Host,Local(message),"MoneyFlow",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     void RequireConsent(string message) { if (!Confirm(message)) throw new OperationCanceledException(); }
-    bool Dialog(string title, UIElement content, Action? save = null, string submit = "Save", double width = 530)
+    bool Dialog(string title, UIElement content, Action? save = null, string submit = "Save", double width = 530,
+        (TextBox Input, string Phrase)? confirmation = null)
     {
         var host = Host;
         var w = new Window { Title = "MoneyFlow", Owner=host, WindowStartupLocation=WindowStartupLocation.CenterOwner, ShowInTaskbar=false,
@@ -183,6 +184,13 @@ public partial class MainWindow
         if (save!=null)
         {
             var ok = Btn(submit=="Save" ? Tr("Save","සුරකින්න") : submit,()=>{save(); w.DialogResult=true;},true);
+            if(confirmation is { } check)
+            {
+                ok.Background=ok.BorderBrush=Paint("#A8332B");
+                ok.Foreground=Brushes.White;
+                ok.IsEnabled=false;
+                check.Input.TextChanged+=(_,_)=>ok.IsEnabled=check.Input.Text==check.Phrase;
+            }
             close.Margin = new Thickness(0,0,8,0); controls.Children.Add(ok);
         }
         controls.HorizontalAlignment=HorizontalAlignment.Right;

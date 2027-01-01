@@ -4,6 +4,12 @@ Use the profile and currency selectors at the top of the window before creating 
 
 **A scheduled date never moves money.** Confirm each payment, loan, savings transfer or valuation when it happens. The calendar distinguishes scheduled amounts from recorded activity.
 
+## Update or remove plans
+
+Edit a schedule from its page. You can stop and restore bills, budgets, goals and savings challenges. Remove an incorrect payment link in the bill history to keep the expense in the ledger. Deleting a bill, subscription or installment schedule permanently removes its invoice totals and links. To keep that history, stop the schedule instead.
+
+Editing loan terms keeps the original account and principal. Deleting the schedule leaves the loan balance, payments and interest history in place. Record future principal and interest separately if the schedule was removed.
+
 ## Bills and subscriptions
 
 1. Open **Bills & subscriptions → New bill**. Choose the first due date, amount and frequency. You can set a last date and enable a reminder.

@@ -72,7 +72,8 @@ public partial class MainWindow
         EditBill(bill);
         PayCycle(Plans.Unpaid(bill,Plans.Payments())!);
         NewLoan();
-        if(dialogCount-before!=13||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
+        ReviewClear(null);
+        if(dialogCount-before!=14||records!=Db.History().Count)throw new Exception("Dialog cancellation check failed.");
     }
     async Task ExerciseHistoricalRecovery()
     {

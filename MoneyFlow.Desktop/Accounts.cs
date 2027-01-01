@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using MoneyFlow.Domain;
 using MoneyFlow.Application;
+using MoneyFlow.Infrastructure;
 using static MoneyFlow.Application.Finance;
 
 namespace MoneyFlow.Desktop;
@@ -44,12 +45,7 @@ public partial class MainWindow
     }
     void Profiles()
     {
-        Add(Filters(Btn(Tr("＋  New profile","＋  නව පැතිකඩ"),()=>{
-            var name=Box();var business=Check("Business profile",true);
-            if(Dialog(Local("New profile"),Stack(Field("Name",name),business),()=>{
-                vm.ProfileId=Db.CreateProfile(Required(name,"a name"),business.IsChecked==true);vm.AccountId=null;
-            }))Refresh();
-        },true)));
+        Add(Filters(Btn(Tr("＋  New profile","＋  නව පැතිකඩ"),()=>EditProfile(null),true)));
         var journals=Db.History(From,To);var accounts=Db.Accounts(To);
         foreach(var p in Db.Profiles())
         {
@@ -58,7 +54,9 @@ public partial class MainWindow
                 .Where(e=>e.Bucket=="Equity"&&e.Category!="Opening"&&e.Currency==Currency&&e.ProfileId==p.Id).Sum(e=>-e.Amount);
             Add(Card(Stack(Apart(Row(Heading(p.Name),Pill(Local(p.Business?"Business":"Personal"))),Btn("Open profile",()=>{vm.ProfileId=p.Id;Go("Dashboard");})),
                 Columns([1,1,1,1],Metric("Income",data.Income),Metric("Expenses",data.Expenses),Metric("Profit / loss",data.Income-data.Expenses),Metric("Net worth",data.Net)),
-                Txt($"{Tr("Owner capital less drawings","හිමිකරුගේ ප්‍රාග්ධනයෙන් ගැනීම් අඩු කළ පසු")}   {Money(cap)}   ·   {data.Accounts.Count} {Tr("accounts","ගිණුම්")}",13,Muted))));
+                Txt($"{Tr("Owner capital less drawings","හිමිකරුගේ ප්‍රාග්ධනයෙන් ගැනීම් අඩු කළ පසු")}   {Money(cap)}   ·   {data.Accounts.Count} {Tr("accounts","ගිණුම්")}",13,Muted),
+                Row(Btn(Tr("Edit profile","පැතිකඩ සංස්කරණය"),()=>EditProfile(p)),
+                    RemovalButton(Tr("Delete profile","පැතිකඩ මකන්න"),()=>ReviewClear(p))))));
         }
         People();
     }
@@ -171,14 +169,72 @@ public partial class MainWindow
                     Append(list,[ScheduleSummary(a)],8,0);
                 }
                 else if(a.Liquid) Act("Transfer",()=>Transfer(a),true);
-                Act(Tr("Edit","සංස්කරණය"),()=>EditAccount(a));
             }
+            if(a.Kind!=AccountKind.InTransit&&!a.Closed)
+                Act(Tr("Edit","සංස්කරණය"),()=>EditAccount(a));
             Act(Tr("History","ඉතිහාසය"),()=>AccountHistory(a));
-            if(a.Kind!=AccountKind.InTransit&&!a.Closed)Act(a.Archived?"Restore":"Archive",()=>{
-                if(!Confirm(Local(a.Archived?"Restore":"Archive")+" "+a.Name+Tr("? Its balance and history will remain in reports.","? ශේෂය හා ඉතිහාසය වාර්තාවල තවදුරටත් පවතී.")))return;
-                Db.UpdateAccount(a with{Archived=!a.Archived});Refresh();
-            });
+            if(a.Kind!=AccountKind.InTransit&&!a.Closed)
+            {
+                Act(a.Archived?"Restore":"Archive",()=>ArchiveAccount(a));
+                Append(actions,[RemovalButton(Tr("Delete","මකන්න"),()=>DeleteAccount(a))],0,7);
+            }
             Append(list,[actions],15,0);Add(Card(list));
+        }
+    }
+    void ArchiveAccount(Account a)
+    {
+        if(!Confirm(Local(a.Archived?"Restore":"Archive")+" "+a.Name+Tr("? Its balance and history will remain in reports.","? ශේෂය හා ඉතිහාසය වාර්තාවල තවදුරටත් පවතී.")))return;
+        Db.UpdateAccount(a with{Archived=!a.Archived});
+        if(vm.AccountId==a.Id)vm.AccountId=null;
+        Refresh();
+    }
+    void DeleteAccount(Account a)
+    {
+        var reason=Db.CheckAccountDeletion(a);
+        string owner=Db.Profiles().Single(p=>p.Id==a.ProfileId).Name;
+        var identity=Heading($"{owner}  ·  {a.Name}  ·  {a.Currency}");
+        if(reason!=AccountDeletionBlock.None)
+        {
+            var explanation=reason switch
+            {
+                AccountDeletionBlock.History=>Tr("Transactions, counts, receipts or shared balances use this account. Keep it for accurate reports.",
+                    "ගනුදෙනු, ගණන් කිරීම්, රිසිට්පත් හෝ හවුල් ශේෂ සඳහා මෙම ගිණුම භාවිත වේ. නිවැරදි වාර්තා සඳහා එය තබා ගන්න."),
+                AccountDeletionBlock.Plan=>Tr("Remove the account from its linked goals or delete the linked schedules first, including stopped schedules.",
+                    "පළමුව අදාළ ඉලක්කවලින් ගිණුම ඉවත් කරන්න හෝ නවතා ඇති ඒවා ඇතුළුව අදාළ සැලසුම් මකන්න."),
+                AccountDeletionBlock.Library=>Tr("Edit or remove the related drafts, templates or scheduled entries in Transactions first.",
+                    "පළමුව ගනුදෙනු පිටුවේ අදාළ කෙටුම්පත්, ආකෘති හෝ නියමිත ගනුදෙනු වෙනස් කරන්න හෝ ඉවත් කරන්න."),
+                AccountDeletionBlock.Managed=>Tr("Closed and system accounts are protected.","වසා ඇති සහ පද්ධති ගිණුම් ආරක්ෂා කර ඇත."),
+                _=>Tr("This account changed. Refresh and review it again.","මෙම ගිණුම වෙනස් වී ඇත. පිටුව යළි පූරණය කර පරීක්ෂා කරන්න.")
+            };
+            var panel=Stack(identity,Txt(explanation));
+            string title=Tr("Unable to delete account","ගිණුම මැකිය නොහැක");
+            if(reason==AccountDeletionBlock.History&&!a.Archived)
+            {
+                Append(panel,[Txt(Tr("Archive it to hide it from active accounts. Its balance and history will stay in reports.",
+                    "සක්‍රිය ගිණුම්වලින් සඟවන්නට මෙය සංරක්ෂණය කරන්න. ශේෂය හා ඉතිහාසය වාර්තාවල පවතී."),13,Muted)],8,0);
+                if(Dialog(title,panel,()=>Db.UpdateAccount(a with{Archived=true}),Local("Archive")))
+                {
+                    if(vm.AccountId==a.Id)vm.AccountId=null;
+                    Refresh();
+                }
+            }
+            else Dialog(title,panel);
+            return;
+        }
+        var message=a.Balance==0
+            ? Tr("This will permanently delete the unused account.","භාවිත නොකළ මෙම ගිණුම ස්ථිරවම මැකෙනු ඇත.")
+            : Tr("This will permanently delete the account and its opening entry. Balances and reports will change.",
+                "ගිණුම සහ එහි ආරම්භක සටහන ස්ථිරවම මැකේ. ශේෂ සහ වාර්තා වෙනස් වේ.");
+        var consent=Check(Tr("I understand this cannot be undone.","මෙය ආපසු හැරවිය නොහැකි බව මට වැටහේ."),false);
+        if(Dialog(Tr("Delete account","ගිණුම මකන්න"),Stack(identity,
+            Txt(Tr("Opening balance","ආරම්භක ශේෂය")+"   "+Money(a.Balance,a.Currency)),Txt(message,14,Bad),consent),()=>
+        {
+            if(consent.IsChecked!=true)throw new ArgumentException(Tr("Confirm deletion first.","පළමුව මකා දැමීම තහවුරු කරන්න."));
+            Db.DeleteAccount(a);
+        },Tr("Delete","මකන්න")))
+        {
+            if(vm.AccountId==a.Id)vm.AccountId=null;
+            Refresh();
         }
     }
     void AccountHistory(Account a)

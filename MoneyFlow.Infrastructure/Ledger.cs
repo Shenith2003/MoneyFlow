@@ -42,6 +42,7 @@ public sealed partial class Ledger : ILedger
                 Run(db, tx, "PRAGMA user_version=2;");
             }
             InitializePlans(db, tx);
+            Run(db,tx,"CREATE INDEX IF NOT EXISTS AuditEntity ON AuditLogs(Entity,EntityId)");
             return true;
         });
         // Losing the original file while the app is open must not create a new database.

@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         ("Savings","Piggy banks","කැට හා ඉතුරුම්","\uE7BF"),("Reconciliation","Reconciliation","ශේෂ සැසඳීම","\uE9D5"),
         ("Loans","Loans & debts","ණය","\uE825"),("Bills","Bills & subscriptions","බිල්පත්","\uE8A5"),
         ("Budgets","Budgets","අයවැය","\uE9D2"),("Goals","Savings goals","ඉතුරුම් ඉලක්ක","\uE7C1"),
-        ("Profiles","Business profiles","ව්‍යාපාර පැතිකඩ","\uE821"),("Assets","Assets & liabilities","වත්කම් හා වගකීම්","\uE80F"),
+        ("Profiles","Profiles","පැතිකඩ","\uE821"),("Assets","Assets & liabilities","වත්කම් හා වගකීම්","\uE80F"),
         ("Calendar","Calendar","දින දර්ශනය","\uE787"),("Reports","Reports & analytics","වාර්තා","\uE9D9"),
         ("Assistant","AI assistant","සහායක","\uE945"),("Backup","Backup & restore","උපස්ථ හා ප්‍රතිසාධනය","\uE896"),
         ("Settings","Settings","සැකසුම්","\uE713")

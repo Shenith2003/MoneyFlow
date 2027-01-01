@@ -39,15 +39,27 @@ public sealed class Planner(Ledger db)
     public long Add(Plan plan)
     {
         if (plan.Type == PlanType.Loan) throw new ArgumentException("Record the principal with the loan.");
-        if (plan.Type == PlanType.Budget)
-        {
-            var start = plan.Schedule.Start;
-            plan = plan with { Schedule = plan.Schedule with { Start = new(start.Year, start.Month, 1) } };
-        }
-        return db.Write((c, tx) => Ledger.InsertPlan(c, tx, plan));
+        return db.Write((c, tx) => Ledger.InsertPlan(c, tx, Normalize(plan)));
+    }
+
+    static Plan Normalize(Plan plan)
+    {
+        if (plan.Type != PlanType.Budget) return plan;
+        var start = plan.Schedule.Start;
+        return plan with { Schedule = plan.Schedule with { Start = new(start.Year, start.Month, 1) } };
     }
 
     public void Cancel(long id) => db.StopPlan(id);
+    public void Cancel(Plan plan) => db.StopPlan(plan.Id,plan.Revision);
+    public void Restore(Plan plan) => db.RestorePlan(plan);
+    public void Delete(Plan plan) => db.DeletePlan(plan);
+    public void Edit(Plan plan)
+    {
+        if (plan.Bill) EditBill(plan);
+        else db.EditPlan(Normalize(plan));
+    }
+    public string? RetiredLoanReference(long accountId) => db.RetiredLoanReference(accountId);
+    public void UnlinkPayment(Plan plan, long journalId) => db.UnlinkPayment(plan,journalId);
     public void EditBill(Plan updated) => db.EditBill(updated);
     public bool HasBillAmounts(long id) => db.ReadBillPrices(id).Count != 0;
     public void ChangeBillTotal(BillCycle bill, long amount) =>
@@ -124,6 +136,7 @@ public sealed class Planner(Ledger db)
             throw new ArgumentException("Choose a payment date from the loan start through today.");
         db.Write((c, tx) =>
         {
+            Ledger.RequireCurrentPlan(c, tx, p);
             Ledger.CheckPlanCash(c, tx, p, cash, false);
             var party = Ledger.DebtParty(c, tx, a.Id) ?? p.Name;
             if (principal != 0)

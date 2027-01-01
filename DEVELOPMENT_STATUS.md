@@ -1,5 +1,12 @@
 # Development status
 
+## MoneyFlow 1.3.0 for Windows x64
+
+- Windows 11 Pro x64 Release build completed with zero warnings or errors. All 250 automated tests passed with no skips, including scope checks, rollback after an injected failure, receipt migration, stale edits, balance protection and reset followed by onboarding.
+- The desktop sample covered profile editing and confirmed deletion in English and Sinhala. Reset cancellation preserved all postings. Both languages passed 17 pages, 22 reports, 136 simulated display layouts and 28 modal cancellation checks in total.
+- A profile with cross-profile transactions or shared allocation history is protected against deletion. A whole-workspace reset clears the active database and keeps separate backups, original files, app lock and backup configuration. Individual account deletion requires no dependent activity beyond an opening balance.
+- Testing used isolated records. Windows 10, a separate clean Windows 11 installation, physical power failure and independent security and accounting review remain outstanding.
+
 ## MoneyFlow 1.2.0 for Windows x64
 
 - The initial installer inspection held the MSI open while signing. Running the read-only wizard check in its own process fixed this. A fresh MSI was signed and the update client accepted its signed descriptor, rejected altered version, digest, certificate and signature fields and refused unrelated installer data.

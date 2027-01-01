@@ -45,7 +45,8 @@ public partial class MainWindow
         {
             files.Children.Clear();
             foreach(var item in Db.Receipts(id))
-                Append(files,[Apart(Txt(item.Name+"  ·  "+(item.Size+1023)/1024+" KB"),Btn(Tr("Save a copy","පිටපතක් සුරකින්න"),()=>{
+            {
+                var saveCopy=Btn(Tr("Save a copy","පිටපතක් සුරකින්න"),()=>{
                     var file=Db.ReadReceipt(id,item.Id);
                     string ext=Path.GetExtension(file.Name);
                     var save=new SaveFileDialog{FileName=file.Name,DefaultExt=ext,Filter=$"Receipt|*{ext}"};
@@ -56,7 +57,24 @@ public partial class MainWindow
                     if(!Confirm(Tr("Save an unencrypted copy outside MoneyFlow? Choose an unused file name.","සංකේතනය නොකළ පිටපතක් MoneyFlow වෙතින් පිටත සුරකින්නද? භාවිතයේ නැති ගොනු නමක් තෝරන්න.")))return;
                     using var output=new FileStream(save.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);
                     output.Write(file.Content);
-                }))],6,0);
+                });
+                var scope=Tr("Only this transaction's attachment will change. Other entries and existing backups keep their copies.",
+                    "වෙනස් වන්නේ මෙම ගනුදෙනුවේ ඇමුණුම පමණි. අනෙක් ගනුදෙනු සහ පෙර උපස්ථවල පිටපත් රඳවා ගනී.");
+                var replace=Btn(Tr("Replace","ප්‍රතිස්ථාපනය"),()=>{
+                    if(ChooseReceipt() is not {} next)return;
+                    if(!Confirm(Tr("Replace receipt","රිසිට්පත ප්‍රතිස්ථාපනය කරන්න")+$"   #{id}\n{item.Name} → {next.Name}\n\n"+scope))return;
+                    Db.ReplaceReceipt(id,item.Id,next);
+                    Render();
+                });
+                var delete=Btn(Tr("Delete","මකන්න"),()=>{
+                    if(!Confirm(Tr("Delete receipt from transaction","මෙම ගනුදෙනුවෙන් රිසිට්පත මකන්න")+$"   #{id}?\n{item.Name}\n\n"+scope+"\n"+
+                        Tr("This action cannot be undone.","මෙම ක්‍රියාව ආපසු හැරවිය නොහැක.")))return;
+                    Db.DeleteReceipt(id,item.Id);
+                    Render();
+                });
+                delete.Foreground=Bad;
+                Append(files,[Stack(Txt(item.Name+"  ·  "+(item.Size+1023)/1024+" KB"),Row(saveCopy,replace,delete))],8,0);
+            }
         }
         Render();
         Append(list,[Apart(Heading(Tr("Receipts","රිසිට්පත්")),Btn(Tr("Attach file","ගොනුවක් එක් කරන්න"),()=>{

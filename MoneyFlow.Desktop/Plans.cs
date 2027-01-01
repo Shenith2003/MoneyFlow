@@ -31,7 +31,11 @@ public partial class MainWindow
         "Other" => Tr("Other installments","වෙනත් වාරික"),
         _ => name
     };
-    ComboBox PlanProfiles() => Pick(Db.Profiles().Where(p => ProfileId == null || p.Id == ProfileId).ToList());
+    ComboBox PlanProfiles(Plan? existing = null)
+    {
+        var profiles = Db.Profiles().Where(p => ProfileId == null || p.Id == ProfileId).ToList();
+        return Pick(profiles, existing == null ? null : profiles.Single(p => p.Id == existing.ProfileId));
+    }
     List<Account> PlanSources(long profile, bool card = false) =>
         Accounts().Where(a => a.ProfileId == profile && a.Currency == Currency &&
             (a.Spendable || card && a.Kind == AccountKind.CreditCard)).ToList();
@@ -41,7 +45,30 @@ public partial class MainWindow
     {
         RequireConsent(Tr($"Stop {p.Name}? Past payments and financial records will be kept.",
             $"{p.Name} නවත්වන්නද? පෙර ගෙවීම් සහ මූල්‍ය වාර්තා සුරැකෙනු ඇත."));
-        Plans.Cancel(p.Id);
+        Plans.Cancel(p);
+        Refresh();
+    }
+
+    void RestorePlan(Plan p)
+    {
+        RequireConsent(Tr($"Restore {p.Name} with its original dates and reminder settings?",
+            $"{p.Name} පෙර දින සහ සිහිපත් කිරීම් සමඟ නැවත සක්‍රිය කරන්නද?"));
+        Plans.Restore(p);
+        Refresh();
+    }
+
+    void DeletePlan(Plan p)
+    {
+        var effect = p.Bill
+            ? Tr("Invoice totals and payment links will be removed. Recorded expenses stay in Transactions. To keep the schedule history, cancel it instead.",
+                 "බිල්පත් මුදල් හා ගෙවීම් සබැඳි ඉවත් වේ. සටහන් කළ වියදම් ගනුදෙනු තුළ පවතී. ඉතිහාසය තබා ගැනීමට සැලසුම අවලංගු කරන්න.")
+            : p.Type == PlanType.Loan
+            ? Tr("Due dates, scheduled payments and reminders will be removed. The loan account, outstanding balance and recorded payments will remain.",
+                 "නියමිත දින, වාරික සැලැස්ම හා සිහිපත් කිරීම් ඉවත් වේ. ණය ගිණුම, හිඟ ශේෂය හා සටහන් කළ ගෙවීම් එලෙසම පවතී.")
+            : Tr("This removes the plan from reports. Accounts, balances and recorded transactions stay unchanged.",
+                 "සැලසුම වාර්තාවලින් ඉවත් වේ. ගිණුම්, ශේෂ හා සටහන් කළ ගනුදෙනු වෙනස් නොවේ.");
+        RequireConsent(Tr($"Permanently delete the schedule for {p.Name}?", $"{p.Name} සැලසුම ස්ථිරවම මකන්නද?")+"\n\n"+effect);
+        Plans.Delete(p);
         Refresh();
     }
 
@@ -69,9 +96,11 @@ public partial class MainWindow
             var buttons = new List<UIElement>();
             if (next != null) buttons.Add(Btn(Tr("Record payment","ගෙවීම සටහන් කරන්න"), () => PayCycle(next),true));
             if (p.Active) buttons.Add(Btn(Tr("Edit","සංස්කරණය"), () => EditBill(p)));
+            else buttons.Add(Btn(Tr("Restore","ප්‍රතිසාධනය"), () => RestorePlan(p)));
             buttons.Add(Btn(Tr("Schedule & history","කාලසටහන සහ ඉතිහාසය"), () => BillHistory(p)));
-            if (p.Active && (next != null || p.Schedule.Cycle != Cycle.Once))
+            if (p.Active)
                 buttons.Add(Btn(Tr("Cancel schedule","සැලසුම අවලංගු කරන්න"), () => ClosePlan(p)));
+            buttons.Add(Btn(Tr("Delete","මකන්න"), () => DeletePlan(p)));
             var kind = p.InstallmentPlan ? $"{ProviderLabel(p.Provider)}   ·   {p.Installments} {Tr("installments","වාරික")}" : PlanTypeName(p.Type);
             var frequency = p.Schedule.Cycle == Cycle.CustomDays
                 ? Tr($"Every {p.Schedule.Interval} days",$"දින {p.Schedule.Interval}කට වරක්") : FrequencyName(p.Schedule.Cycle);
@@ -92,9 +121,8 @@ public partial class MainWindow
     void EditBill(Plan? bill, bool installments = false)
     {
         var name = Box(bill?.Name ?? "");
-        var owner = PlanProfiles();
+        var owner = PlanProfiles(bill);
         bool recorded = bill != null && Plans.HasBillAmounts(bill.Id);
-        if (bill != null) owner.SelectedItem = owner.Items.Cast<Profile>().Single(x => x.Id == bill.ProfileId);
         owner.IsEnabled = !recorded;
         var category = Box(bill?.Category ?? Tr("Bills","බිල්පත්"));
         var amount = Box(bill == null ? "" : PlanValue(bill.Schedule.Amount));
@@ -217,8 +245,18 @@ public partial class MainWindow
         Append(rows,[RuleLine(), Heading(Tr("Linked payments","සම්බන්ධ කළ ගෙවීම්"))],12,0);
         if (payments.Count == 0) Append(rows,[Txt(Tr("No payments yet","තවමත් ගෙවීම් නැත"),14,Muted)],12,0);
         foreach (var payment in payments)
-            Append(rows,[Apart(Txt($"#{payment.JournalId}  ·  {DateLabel(payment.Date)}  →  {DateLabel(payment.Due)}"),
-                Txt(Money(payment.Amount) + (payment.Reversed ? "  ·  "+PlanState("Reversed") : ""),14,payment.Reversed ? Bad : Good))],10,0);
+        {
+            var info = Stack(Txt($"#{payment.JournalId}  ·  {DateLabel(payment.Date)}  →  {DateLabel(payment.Due)}"),
+                Txt(Money(payment.Amount) + (payment.Reversed ? "  ·  "+PlanState("Reversed") : ""),14,payment.Reversed ? Bad : Good));
+            Append(rows,[Apart(info,Btn(Tr("Unlink","සබැඳිය ඉවත් කරන්න"),() =>
+            {
+                RequireConsent(Tr($"Unlink expense #{payment.JournalId} from {plan.Name}? The expense remains in Transactions. The bill balance will be recalculated.",
+                    $"#{payment.JournalId} වියදම හා {plan.Name} අතර සබැඳිය ඉවත් කරන්නද? වියදම ගනුදෙනු තුළ පවතී. බිල්පතේ ශේෂය නැවත ගණනය වේ."));
+                planner.UnlinkPayment(plan,payment.JournalId);
+                changed = true;
+                Window.GetWindow(rows).DialogResult = false;
+            }))],10,0);
+        }
         if (Dialog(plan.Name,rows,next == null ? null : () =>
             {
                 if (due.SelectedItem is not BillCycle { Remaining: > 0 }) throw new ArgumentException(Tr("Choose an unpaid installment.","නොගෙවූ වාරිකයක් තෝරන්න."));

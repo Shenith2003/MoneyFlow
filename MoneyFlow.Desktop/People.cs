@@ -51,7 +51,8 @@ public partial class MainWindow
         foreach(var c in Db.Contacts(ProfileId))
         {
             var details = Stack(Apart(Txt($"{directory[c.ProfileId]}   ·   {Local(c.Role)}   ·   {(Private?"••••••":c.Name)}   {(Private?"":c.Details)}"),
-                Row(Btn("Edit",()=>Edit(c)),Btn(Tr("＋  Loan","＋  ණයක්"),()=>NewLoanFor(c)))));
+                Row(Btn("Edit",()=>Edit(c)),Btn(Tr("＋  Loan","＋  ණයක්"),()=>NewLoanFor(c)),
+                    RemovalButton(Tr("Delete","මකන්න"),()=>DeleteContact(c)))));
             if (debts.TryGetValue(c.Id,out var group))
                 Append(details,[DebtTotals(group)],8,0);
             Append(contactList,[RuleLine(),details],12,0);
@@ -61,5 +62,45 @@ public partial class MainWindow
             .Select(x=>new[]{x.Account.Name,directory[x.Account.ProfileId],directory[x.ProfileId],Private?"••••••":Units(x.BasisPoints)+"%",Money(x.Amount)});
         Add(Card(Stack(Apart(Heading(Tr("Shared balances","හවුල් ශේෂ")),Btn("Allocate balance",ShareAccount)),
             ReportTable(Tr("Allocation as of ","ශේෂ බෙදීම • ")+DateLabel(To),["Account","Owner","Profile","Share","Amount"],rows))),Card(contactList));
+    }
+
+    void DeleteContact(Contact contact)
+    {
+        var owner=Db.Profiles().Single(p=>p.Id==contact.ProfileId);
+        string title=Tr("Delete contact","සම්බන්ධතාවය මකන්න");
+        var body=Stack(Heading($"{owner.Name}  ·  {contact.Name}"),
+            Txt(Tr("Permanently delete this contact and their details? Past entries will keep the name recorded at the time.",
+                "මෙම සම්බන්ධතාවය සහ විස්තර ස්ථිරවම මකන්නද? පැරණි සටහන්වල එවකට සඳහන් නම පවතී.")));
+        // The page is currency-filtered. Deletion must review all agreements,
+        // including settled or archived ones in other currencies.
+        var links=Db.ContactDebts(contact.Id);
+        ComboBox? target=null;
+        if(links.Count!=0)
+        {
+            var accounts=Db.Accounts().ToDictionary(a=>a.Id);
+            var summary=string.Join("\n",links.Select(id=>$"#{id}  ·  {accounts[id].Name}  ·  {accounts[id].Currency}"));
+            Append(body,[Txt(Tr("Linked accounts","සම්බන්ධිත ගිණුම්")+$"  ({links.Count})",13,Muted),Txt(summary)],8,0);
+            var alternatives=Db.Contacts(contact.ProfileId).Where(c=>c.Id!=contact.Id).ToArray();
+            if(alternatives.Length==0)
+            {
+                Append(body,[Txt(Tr("Create another contact in this profile first so you can transfer the links.",
+                    "සබැඳි මාරු කිරීමට පළමුව මෙම පැතිකඩෙහි වෙනත් සම්බන්ධතාවයක් සාදන්න."),14,Bad)],12,0);
+                Dialog(title,body);
+                return;
+            }
+            target=Pick(alternatives);
+            target.DisplayMemberPath=nameof(Contact.Name);
+            target.SelectedIndex=-1;
+            Append(body,[Field(Tr("Reassign all listed accounts to","ඉහත ගිණුම් සියල්ල මාරු කරන සම්බන්ධතාවය"),target),
+                Txt(Tr("This changes the person linked to each debt. Account names, balances and past payments stay the same.",
+                    "එක් එක් ණයට සම්බන්ධ පුද්ගලයා වෙනස් වේ. ගිණුම් නම්, ශේෂ හා පැරණි ගෙවීම් එලෙසම පවතී."),13,Muted)],12,0);
+        }
+        if(Dialog(title,body,()=>
+        {
+            var replacement=target?.SelectedItem as Contact;
+            if(target!=null && replacement==null)
+                throw new ArgumentException(Tr("Choose another contact from this profile.","මෙම පැතිකඩෙන් වෙනත් සම්බන්ධතාවයක් තෝරන්න."));
+            Db.DeleteContact(contact,replacement,links);
+        },target==null?Tr("Delete","මකන්න"):Tr("Reassign and delete","මාරු කර මකන්න")))Refresh();
     }
 }

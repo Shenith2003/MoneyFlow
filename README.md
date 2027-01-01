@@ -48,16 +48,22 @@
 - **Personal and business accounts.** Track income, expenses, transfers, card purchases and repayments across profiles. MoneyFlow balances each journal separately in each currency.
 - **Statements and reports.** Review CSV or Excel imports before posting, check for duplicate entries and reconcile balances. Export reports as PDF, XLSX or CSV.
 
-## What changes in 1.2.0
+## Manage your records in 1.3.0
 
-Upgrading from 1.1.1? Make a verified backup, close MoneyFlow and run the 1.2.0 installer once. Future updates can be started from the app. [Read the release notes](CHANGELOG.md).
+Open **Profiles** to rename a profile, switch between personal and business, or delete one profile. **Settings → Manage data → Clear all data** starts a new workspace. Make a [verified backup](docs/Backup.md) first if you may need these records again.
+
+**පැතිකඩ** තුළ නම සහ වර්ගය වෙනස් කළ හැකියි. එක් පැතිකඩක් මැකීමට `DELETE` ටයිප් කරන්න. **සැකසුම් → දත්ත කළමනාකරණය → සියලු දත්ත මකන්න** තුළ `CLEAR ALL` ටයිප් කළ විට සියලු පැතිකඩ මැකීමට තහවුරු කළ හැකියි. කලින් ගත් උපස්ථ සහ යෙදුම් අගුල ඉවත් නොවේ.
+
+Upgrading from 1.2.0? Use **Settings → Check for updates**. Earlier releases need the [Windows installer](https://github.com/Shenith2003/MoneyFlow/releases/latest). [Read the release notes](CHANGELOG.md).
 
 | Workflow | What you can do |
 |---|---|
 | Bills and subscriptions | Edit a plan and enter the actual bill total separately from the payment each cycle. A Rs. 5,650 bill with Rs. 4,000 paid leaves Rs. 1,650 outstanding. |
 | Installments | Track KOKO Pay, Mint Pay and PayZy installments locally. You record each payment yourself. |
 | Loans and debts | Keep separate loans for the same person and review them together under that person’s name. |
-| Corrections | Delete eligible mistaken transactions and restore them later. Balancing entries preserve the audit history. |
+| Corrections | Edit transactions, transfers, drafts, recurring entries and templates. Restore eligible deleted transactions with their receipts. |
+| Accounts and people | Delete unused accounts, archive ones with history, and reassign linked loans before removing a contact. |
+| Plans | Update or remove bills, goals, budgets and loan schedules while preserving posted money movements. |
 | Windows setup | Choose the program folder during setup. Press <kbd>F11</kbd> to enter or leave full screen. |
 | Updates | MoneyFlow checks GitHub at startup unless you disable this in Settings. Installing an update requires your confirmation, a verified backup and a signature check. |
 

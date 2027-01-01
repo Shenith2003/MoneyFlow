@@ -19,15 +19,35 @@ public partial class MainWindow
         return bar;
     }
 
+    void StoppedPlans(IEnumerable<Plan> plans)
+    {
+        var stopped = plans.Where(p=>!p.Active).ToList();
+        if (stopped.Count == 0) return;
+        var rows = Stack();
+        foreach (var p in stopped)
+            Append(rows,[Apart(Stack(Heading(p.Name), Txt($"{PlanTypeName(p.Type)}  ·  {PlanProfileName(p)}  ·  {DateLabel(p.Schedule.Start)}",13,Muted)),
+                Row(Btn(Tr("Restore","ප්‍රතිසාධනය"),()=>RestorePlan(p)), Btn(Tr("Delete","මකන්න"),()=>DeletePlan(p))))],10,0);
+        Add(Card(new Expander { Header = Tr($"Stopped plans ({stopped.Count})",$"නවතා ඇති සැලසුම් ({stopped.Count})"),
+            Content = rows, Foreground = Ink }));
+    }
+
+    void SavePlan(Plan? existing, Plan updated)
+    {
+        if (existing == null) Plans.Add(updated);
+        else Plans.Edit(updated with { Id = existing.Id, Revision = existing.Revision, Notes = existing.Notes });
+    }
+
     void ShowBudgets()
     {
-        var active = CurrentPlans().Where(p=>p.Active && p.Type == PlanType.Budget).ToList();
+        var budgets = CurrentPlans().Where(p=>p.Type == PlanType.Budget).ToList();
+        var active = budgets.Where(p=>p.Active).ToList();
         Add(Apart(Heading(Tr("Spending limits","වියදම් සීමා")),Btn(Tr("New budget","නව අයවැයක්"),NewBudget,true)));
         if (active.Count == 0)
         {
             Add(Empty(Tr("No spending limits","වියදම් සීමා නොමැත"),
                 Tr("Set a monthly or annual limit for all spending or one expense category.",
                     "සියලු වියදම් හෝ එක් කාණ්ඩයක් සඳහා මාසික හෝ වාර්ෂික සීමාවක් සකසන්න.")));
+            StoppedPlans(budgets);
             return;
         }
         var history = Db.History(active.Min(p=>p.Schedule.Start), DateTime.Now);
@@ -41,47 +61,52 @@ public partial class MainWindow
                     $"{DateLabel(b.Start)} – {DateLabel(b.End)}",14,Muted),
                 Columns([1,1,1],Metric(Tr("Limit","සීමාව"),b.Limit),Metric(Tr("Spent","වියදම් කළ"),b.Spent),
                     Metric(Tr("Remaining","ඉතිරිය"),b.Remaining)),PlanBar(b.Spent,b.Limit),
-                Apart(Txt(p.Carry ? $"{Tr("Carried forward","ඉදිරියට ගෙනා")}  {Money(b.BroughtForward)}" : "",13,Muted),
-                    Btn(Tr("End budget","අයවැය නවත්වන්න"),()=>ClosePlan(p))))));
+                Txt(p.Carry ? $"{Tr("Carried forward","ඉදිරියට ගෙනා")}  {Money(b.BroughtForward)}" : "",13,Muted),
+                Row(Btn(Tr("Edit","සංස්කරණය"),()=>EditBudget(p)),
+                    Btn(Tr("End budget","අයවැය නවත්වන්න"),()=>ClosePlan(p)),
+                    Btn(Tr("Delete","මකන්න"),()=>DeletePlan(p))))));
         }
+        StoppedPlans(budgets);
     }
 
-    void NewBudget()
+    void NewBudget() => EditBudget(null);
+
+    void EditBudget(Plan? plan)
     {
-        var owner = PlanProfiles(); var name = Box(); var category = Box();
-        var amount = Box(); var start = Day();
-        var cycle = LocalPick(new[] { Cycle.Monthly,Cycle.Yearly });
-        var carry = Check(Tr("Carry unused funds into the next period","භාවිත නොකළ මුදල් ඉදිරියට ගෙන යන්න"),false);
-        var remind = Check(Tr("Alert me at the spending limit","සීමාවේදී දැනුම් දෙන්න"),true);
-        if (Dialog(Tr("New budget","නව අයවැයක්"),Stack(
+        var owner = PlanProfiles(plan); var name = Box(plan?.Name ?? ""); var category = Box(plan?.Category ?? "");
+        var amount = Box(plan == null ? "" : PlanValue(plan.Schedule.Amount)); var start = Day(plan?.Schedule.Start);
+        var cycle = LocalPick(new[] { Cycle.Monthly,Cycle.Yearly },plan?.Schedule.Cycle);
+        var carry = Check(Tr("Carry unused funds into the next period","භාවිත නොකළ මුදල් ඉදිරියට ගෙන යන්න"),plan?.Carry ?? false);
+        var remind = Check(Tr("Alert me at the spending limit","සීමාවේදී දැනුම් දෙන්න"),plan?.Reminder ?? true);
+        if (Dialog(plan == null ? Tr("New budget","නව අයවැයක්") : Tr("Edit budget","අයවැය සංස්කරණය"),Stack(
             Field(Tr("Name","නම"),name), Pair(Field(Tr("Profile","පැතිකඩ"),owner),Field(Tr("Limit","සීමාව")+$" · {Currency}",amount)),
             Field(Tr("Expense category · leave blank for all","වියදම් කාණ්ඩය · සියල්ල සඳහා හිස්ව තබන්න"),category),
             Pair(Field(Tr("Frequency","වාර ගණන"),cycle),Field(Tr("Start month","ආරම්භක මාසය"),start)),
-            carry,remind),()=>Plans.Add(new(PlanType.Budget,name.Text,PlanOwner(owner),Currency,
+            carry,remind),()=>SavePlan(plan,new(PlanType.Budget,name.Text,PlanOwner(owner),Currency,
                 new(PlanDate(start),Amount(amount),(Cycle)cycle.SelectedItem),[],category.Text,
                 Reminder:remind.IsChecked==true,Carry:carry.IsChecked==true)))) Refresh();
     }
 
     void ShowGoals()
     {
-        var goals = CurrentPlans().Where(p=>p.Active && p.Type == PlanType.Goal).ToList();
+        var plans = CurrentPlans().Where(p=>p.Type is PlanType.Goal or PlanType.Challenge).ToList();
+        var goals = plans.Where(p=>p.Active && p.Type == PlanType.Goal).ToList();
         Add(Apart(Heading(Tr("Linked savings","සම්බන්ධිත ඉතුරුම්")),Btn(Tr("New goal","නව ඉලක්කයක්"),NewGoal,true)));
         if (goals.Count == 0)
-        {
             Add(Empty(Tr("No savings goals yet","ඉතුරුම් ඉලක්ක නොමැත"),
                 Tr("Choose a target and link one or more accounts. Progress follows their balances.",
                     "ඉලක්කයක් සමඟ ගිණුම් සම්බන්ධ කරන්න. ගිණුම් ශේෂයෙන් ප්‍රගතිය පෙන්වයි.")));
-            return;
-        }
         var accounts = BalanceAccounts();
-        var history = Db.History(goals.Min(p=>p.Schedule.Start),DateTime.Now);
+        var history = goals.Count == 0 ? [] : Db.History(goals.Min(p=>p.Schedule.Start),DateTime.Now);
         foreach (var p in goals)
         {
             var g = Planner.Goal(p,accounts,history,DateTime.Today);
             var linked = accounts.Where(a=>p.AccountIds.Contains(a.Id)).ToList();
             var due = p.Schedule.End == null ? "" : $"    ·    {Tr("Target date","ඉලක්ක දිනය")}  {PlanEnd(p)}";
             var forecast = g.Forecast == null || g.Remaining == 0 ? "" : $"    ·    {Tr("Forecast","ඇස්තමේන්තුව")}  {DateLabel(g.Forecast.Value)}";
-            var actions = Row(Btn(Tr("History","ඉතිහාසය"),()=>GoalHistory(g)),Btn(Tr("End goal","ඉලක්කය නවත්වන්න"),()=>ClosePlan(p)));
+            var actions = Row(Btn(Tr("History","ඉතිහාසය"),()=>GoalHistory(g)),
+                Btn(Tr("Edit","සංස්කරණය"),()=>EditGoal(p)),Btn(Tr("End goal","ඉලක්කය නවත්වන්න"),()=>ClosePlan(p)),
+                Btn(Tr("Delete","මකන්න"),()=>DeletePlan(p)));
             var available = linked.Where(a=>!a.Archived && !a.Closed).ToList();
             if (available.Count!=0)
                 Append(actions,[Btn(Tr("Contribute","එක් කරන්න"),()=>
@@ -96,21 +121,37 @@ public partial class MainWindow
                     Metric(Tr("Remaining","ඉතිරිය"),g.Remaining)),PlanBar(Math.Min(g.Balance,p.Schedule.Amount),p.Schedule.Amount),
                 Txt($"{Tr("Contributions","දායකත්ව")}  {g.History.Count(x=>x.Amount>0)}{due}{forecast}",13,Muted),actions)));
         }
+        foreach (var p in plans.Where(p=>p.Active && p.Type == PlanType.Challenge))
+        {
+            var a = accounts.Single(x=>x.Id==p.AccountIds.Single());
+            var actions = Row(Btn(Tr("History","ඉතිහාසය"),()=>ChallengeDetails(a,p)));
+            if (!a.Archived && !a.Closed)
+                Append(actions,[Btn(Tr("Edit","සංස්කරණය"),()=>ChallengeForm(a,p))],0,8);
+            Append(actions,[Btn(Tr("Stop challenge","අභියෝගය නවත්වන්න"),()=>ClosePlan(p)),
+                Btn(Tr("Delete","මකන්න"),()=>DeletePlan(p))],0,8);
+            Add(Card(Stack(Heading(a.Name), Txt($"{PlanTypeName(p.Type)}  ·  {PlanProfileName(p)}  ·  {FrequencyName(p.Schedule.Cycle)}",13,Muted),actions)));
+        }
+        StoppedPlans(plans);
     }
 
-    void NewGoal()
+    void NewGoal() => EditGoal(null);
+
+    void EditGoal(Plan? plan)
     {
-        var owner = PlanProfiles(); var name = Box(); var amount = Box();
-        var start = Day(); var end = Day(); end.SelectedDate=null;
+        var owner = PlanProfiles(plan); var name = Box(plan?.Name ?? "");
+        var amount = Box(plan == null ? "" : PlanValue(plan.Schedule.Amount));
+        var start = Day(plan?.Schedule.Start); var end = Day(); end.SelectedDate=plan?.Schedule.End;
         var panel = Stack();
         var selected = new Dictionary<long,CheckBox>();
         void LoadChoices()
         {
             panel.Children.Clear(); selected.Clear();
-            foreach (var a in Accounts().Where(a=>a.ProfileId==PlanOwner(owner) && a.Currency==Currency &&
-                (a.Liquid || a.Kind is AccountKind.Investment or AccountKind.FixedDeposit)))
+            foreach (var a in BalanceAccounts().Where(a=>a.ProfileId==PlanOwner(owner) &&
+                ((!a.Archived && !a.Closed && (a.Liquid || a.Kind is AccountKind.Investment or AccountKind.FixedDeposit))
+                  || plan?.AccountIds.Contains(a.Id) == true)))
             {
-                var check = Check($"{a.Name}    ·    {Money(a.Balance)}",false);
+                var inactive = a.Archived || a.Closed ? Tr(" · Restore or uncheck this account"," · ගිණුම සක්‍රිය කරන්න හෝ තේරීම ඉවත් කරන්න") : "";
+                var check = Check($"{a.Name}    ·    {Money(a.Balance)}{inactive}",plan?.AccountIds.Contains(a.Id) == true);
                 selected.Add(a.Id,check);
                 Append(panel,[check],10,0);
             }
@@ -118,15 +159,16 @@ public partial class MainWindow
                 "පළමුව මෙම පැතිකඩ හා මුදල් ඒකකය යටතේ ගිණුමක් සාදන්න."),14,Muted));
         }
         LoadChoices(); owner.SelectionChanged += (_,_)=> Safe(LoadChoices);
-        if (Dialog(Tr("New goal","නව ඉලක්කයක්"),Stack(Field(Tr("Name","නම"),name),
+        if (Dialog(plan == null ? Tr("New goal","නව ඉලක්කයක්") : Tr("Edit goal","ඉලක්කය සංස්කරණය"),Stack(Field(Tr("Name","නම"),name),
             Pair(Field(Tr("Profile","පැතිකඩ"),owner),Field(Tr("Target","ඉලක්කය")+$" · {Currency}",amount)),
             Pair(Field(Tr("Track contributions from","දායකත්ව ආරම්භය"),start),
                 Field(Tr("Target date, optional","ඉලක්ක දිනය (විකල්ප)"),end)),
             Heading(Tr("Linked accounts","සම්බන්ධ ගිණුම්")),panel,
             Txt(Tr("The full balances count toward this goal. Linking an account leaves net worth unchanged.",
                 "සම්පූර්ණ ශේෂය ඉලක්කයට ගණනය වේ. ශුද්ධ වත්කම වෙනස් නොවේ."),13,Muted)),()=>
-            Plans.Add(new(PlanType.Goal,name.Text,PlanOwner(owner),Currency,
-                new(PlanDate(start),Amount(amount),End:end.SelectedDate),selected.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray())))) Refresh();
+            SavePlan(plan,new(PlanType.Goal,name.Text,PlanOwner(owner),Currency,
+                new(PlanDate(start),Amount(amount),End:end.SelectedDate),selected.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray(),
+                Reminder:plan?.Reminder ?? true)))) Refresh();
     }
 
     void GoalHistory(GoalStatus g)
@@ -153,10 +195,16 @@ public partial class MainWindow
     void EditSchedule(Account a)
     {
         if (CurrentChallenge(a) is { } current) { ChallengeDetails(a,current); return; }
-        var amount = Box(); var increase = Box("0"); var interval = Box("14");
-        var cycle = Pick(new[] { Tr("Daily","දිනපතා"),Tr("Weekly","සතිපතා"),Tr("Monthly","මාසික"),
-            Tr("52 weeks · increasing","සති 52 · වැඩිවන"),Tr("Custom interval","අභිමත කාල පරතරය") });
+        ChallengeForm(a,null);
+    }
+
+    void ChallengeForm(Account a, Plan? plan)
+    {
+        var amount = Box(plan == null ? "" : PlanValue(plan.Schedule.Amount));
+        var increase = Box(plan == null ? "0" : PlanValue(plan.Schedule.Increase));
+        var interval = Box((plan?.Schedule.Cycle == Cycle.CustomDays ? plan.Schedule.Interval : 14).ToString());
         Cycle[] periods = [Cycle.Daily,Cycle.Weekly,Cycle.Monthly,Cycle.Weeks52,Cycle.CustomDays];
+        var cycle = FrequencyPicker(periods,plan?.Schedule.Cycle ?? Cycle.Daily);
         var extra = Field(Tr("Increase per period · 0 for fixed","වාරයකට වැඩිවීම · ස්ථාවර නම් 0"),increase);
         var every = Field(Tr("Repeat every (days)","දින ගණන"),interval);
         var rule = Txt(Tr("Week 1 uses the first amount. Each week adds that amount again for 52 weeks.",
@@ -168,21 +216,21 @@ public partial class MainWindow
             rule.Visibility=cycle.SelectedIndex==3 ? Visibility.Visible : Visibility.Collapsed;
         }
         Options(); cycle.SelectionChanged += (_,_)=>Options();
-        var start = Day(); var end = Day(); end.SelectedDate=null;
-        var remind = Check(Tr("Remind me when a deposit is due","තැන්පතු සඳහා සිහිපත් කරන්න"),true);
-        if (Dialog(Tr("Savings challenge","ඉතුරුම් අභියෝගය"),Stack(Heading(a.Name),
+        var start = Day(plan?.Schedule.Start); var end = Day(); end.SelectedDate=plan?.Schedule.End;
+        var remind = Check(Tr("Remind me when a deposit is due","තැන්පතු සඳහා සිහිපත් කරන්න"),plan?.Reminder ?? true);
+        if (Dialog(plan == null ? Tr("Savings challenge","ඉතුරුම් අභියෝගය") : Tr("Edit challenge","අභියෝගය සංස්කරණය"),Stack(Heading(a.Name),
             Pair(Field(Tr("Frequency","වාර ගණන"),cycle),Field(Tr("First amount","පළමු මුදල")+$" · {a.Currency}",amount)),
             every,extra,rule,Pair(Field(Tr("Start","ආරම්භය"),start),Field(Tr("End date, optional","අවසන් දිනය (විකල්ප)"),end)),
             remind,Txt(Tr("Only recorded deposits count toward the challenge.","අභියෝගයට ගණනය කරනුයේ වාර්තාගත තැන්පතු පමණි."),13,Muted)),()=>
             {
                 int days=1;
-                if (cycle.SelectedIndex==4 && !int.TryParse(interval.Text,out days))
-                    throw new ArgumentException("Enter a whole number of days.");
-                if (PlanDate(start)<a.Created.Date) throw new ArgumentException("Choose a start date on or after account opening.");
-                Plans.Add(new(PlanType.Challenge,a.Name,a.ProfileId,a.Currency,
+                if (cycle.SelectedIndex==4 && (!int.TryParse(interval.Text,out days) || days is < 1 or > 3650))
+                    throw new ArgumentException(Tr("Enter an interval of 1 to 3650 days.","දින 1 සිට 3650 දක්වා පරතරයක් ඇතුළත් කරන්න."));
+                if (PlanDate(start)<a.Created.Date) throw new ArgumentException(Tr("Choose a start date on or after account opening.","ගිණුම විවෘත කළ දිනය හෝ ඉන් පසු දිනයක් තෝරන්න."));
+                SavePlan(plan,new(PlanType.Challenge,a.Name,a.ProfileId,a.Currency,
                     new(PlanDate(start),Amount(amount),periods[cycle.SelectedIndex],end.SelectedDate,days,
                         cycle.SelectedIndex==3 ? 0 : Amount(increase,true)),[a.Id],Reminder:remind.IsChecked==true));
-            },Tr("Start challenge","අරඹන්න"))) Refresh();
+            },plan == null ? Tr("Start challenge","අරඹන්න") : "Save")) Refresh();
     }
 
     void ChallengeDetails(Account a,Plan p)
@@ -198,10 +246,18 @@ public partial class MainWindow
                 $"{Tr("Daily average","දෛනික සාමාන්‍යය")}  {Money((long)decimal.Round(stats.DailyAverage),a.Currency)}"),
             Txt($"{Tr("Remaining","ඉතිරිය")}  {amountLeft}     ·     {Tr("Forecast","ඇස්තමේන්තුව")}  {forecast}"),
             ReportTable(p.Name,["Period from","Expected","Actual","Status"],rows));
-        if (Dialog(a.Name,info,()=>RequireConsent(Tr("Stop this schedule? Your savings history will stay intact.",
-            "සැලසුම නවත්වන්නද? ඉතිහාසය සුරැකේ.")),Tr("Stop challenge","අභියෝගය නවත්වන්න"),800))
+        Action? next = null;
+        void AfterClose(Action action)
         {
-            Plans.Cancel(p.Id); Refresh();
+            next = action;
+            Window.GetWindow(info).DialogResult = false;
         }
+        var actions = Row();
+        if (!a.Archived && !a.Closed)
+            Append(actions,[Btn(Tr("Edit","සංස්කරණය"),()=>AfterClose(()=>ChallengeForm(a,p)))],0,8);
+        Append(actions,[Btn(Tr("Stop challenge","අභියෝගය නවත්වන්න"),()=>AfterClose(()=>ClosePlan(p))),
+            Btn(Tr("Delete","මකන්න"),()=>AfterClose(()=>DeletePlan(p)))],0,8);
+        Dialog(a.Name,Stack(actions,info),width:800);
+        next?.Invoke();
     }
 }

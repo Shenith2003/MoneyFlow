@@ -47,7 +47,7 @@ public record Posting(Kind Kind, long AccountId, long Amount, DateTime Date, lon
 public record Entry(long? AccountId, long Amount, string Currency, string Bucket, string Category, long ProfileId);
 public record Journal(long Id, Posting Data, IReadOnlyList<Entry> Entries, bool Reversed = false, bool Completed = false);
 public record CountItem(long Value, int Quantity, bool Coin);
-public record CashCount(long Id, long AccountId, long Expected, long Actual, DateTime Date, string Notes, long? AdjustmentId, IReadOnlyList<CountItem> Items);
+public record CashCount(long Id, long AccountId, long Expected, long Actual, DateTime Date, string Notes, long? AdjustmentId, IReadOnlyList<CountItem> Items, bool OpenedContainer=false);
 public record Reconciliation(long AccountId, long Expected, long Actual, DateTime Date, string Notes = "",
     bool Approve = false, bool Open = false, bool Close = false, IReadOnlyList<Allocation>? Distribute = null,
     IReadOnlyList<CountItem>? Items = null, string? Key = null);
