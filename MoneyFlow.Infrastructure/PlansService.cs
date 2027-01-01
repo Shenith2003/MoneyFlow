@@ -5,9 +5,13 @@ namespace MoneyFlow.Infrastructure;
 public record BillCycle(Plan Plan, DateTime Date, long Paid)
 {
     public long Remaining => checked(Plan.Schedule.Amount - Paid);
-    public string Status(DateTime today) => Remaining == 0 ? "Paid" : !Plan.Active ? "Cancelled"
-        : Date < today.Date ? Paid == 0 ? "Overdue" : "Partially paid · overdue"
-        : Paid > 0 ? "Partially paid" : "Upcoming";
+    public string Status(DateTime today, DateTime? through = null)
+    {
+        var asOf = through is DateTime cutoff && cutoff < today ? cutoff.Date : today.Date;
+        return Remaining == 0 ? "Paid" : !Plan.Active ? "Cancelled"
+            : Date < asOf ? Paid == 0 ? "Overdue" : "Partially paid · overdue"
+            : Paid > 0 ? "Partially paid" : "Upcoming";
+    }
     public override string ToString() => $"{Plan.Name} · {Date:d} · {Plan.Currency}";
 }
 

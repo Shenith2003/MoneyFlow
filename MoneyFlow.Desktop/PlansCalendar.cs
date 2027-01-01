@@ -157,7 +157,7 @@ public partial class MainWindow
                     {
                         if (filter!=null && !payments.Any(x=>x.Due==item.Date && x.AccountId==filter && !x.Reversed)) continue;
                         result.Add([p.Name,names[p.ProfileId],DateLabel(item.Date),Money(p.Schedule.Amount),
-                            Money(item.Paid),p.Active ? Money(item.Remaining) : "—",PlanState(item.Status(DateTime.Today))]);
+                            Money(item.Paid),p.Active ? Money(item.Remaining) : "—",PlanState(item.Status(DateTime.Today, To))]);
                     }
                 }
                 break;

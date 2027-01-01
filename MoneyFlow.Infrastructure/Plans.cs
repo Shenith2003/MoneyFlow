@@ -167,13 +167,30 @@ public sealed partial class Ledger
         if (amount <= 0) throw new ArgumentException("Only an unreversed matching expense may be linked.");
         if (Scalar(db, tx, "SELECT COUNT(*) FROM BillPayments WHERE JournalId=@p0", journal) != 0)
             throw new ArgumentException("This expense is already linked to a bill.");
-        long paid = Scalar(db, tx, """
-            SELECT COALESCE(SUM(j.Amount),0) FROM BillPayments b JOIN LedgerTransactions j ON b.JournalId=j.Id
-            WHERE b.PlanId=@p0 AND b.Due=@p1
-            AND NOT EXISTS (SELECT 1 FROM LedgerTransactions r WHERE r.OriginalId=j.Id AND r.Kind='Reversal')
-            """, p.Id, due.Date);
-        if (amount > p.Schedule.Amount - paid)
-            throw new ArgumentException("The payment exceeds the unpaid amount on this bill.");
+        // A reversal frees its payment only at its effective date. Check the
+        // whole interval from the proposed expense onward, including later
+        // payments. Group simultaneous changes before measuring the peak.
+        long peakPaid = Scalar(db, tx, """
+            WITH linked AS (
+                SELECT j.Id,j.Date,j.Amount FROM BillPayments b
+                JOIN LedgerTransactions j ON j.Id=b.JournalId
+                WHERE b.PlanId=@p0 AND b.Due=@p1
+            ), changes(moment,delta) AS (
+                SELECT Date,Amount FROM linked
+                UNION ALL
+                SELECT r.Date,-l.Amount FROM linked l
+                JOIN LedgerTransactions r ON r.OriginalId=l.Id AND r.Kind='Reversal'
+                UNION ALL
+                SELECT Date,0 FROM LedgerTransactions WHERE Id=@p2
+            ), balances AS (
+                SELECT moment,SUM(SUM(delta)) OVER (ORDER BY moment) AS paid
+                FROM changes GROUP BY moment
+            )
+            SELECT MAX(paid) FROM balances
+            WHERE moment >= (SELECT Date FROM LedgerTransactions WHERE Id=@p2)
+            """, p.Id, due.Date, journal);
+        if (amount > p.Schedule.Amount - peakPaid)
+            throw new ArgumentException("The payment would exceed the bill amount. Check the payment and reversal dates.");
         Run(db, tx, "INSERT INTO BillPayments(JournalId,PlanId,Due) VALUES(@p0,@p1,@p2)", journal, p.Id, due.Date);
         Audit(db, tx, "Link", "BillPayment", journal);
         return journal;

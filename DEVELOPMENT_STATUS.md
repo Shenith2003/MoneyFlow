@@ -1,5 +1,10 @@
 # Development status
 
+## Post-1.1.1 validation
+
+- The internal accounting review reproduced a bill overpayment on a historical date and a status calculated using today's date on old statements. New and linked payments now check every affected date, including later reversals. Statement status uses its cutoff up to today. Three regression cases failed before these fixes and the 19 focused planning, analytics and reporting checks passed afterward.
+- These checks use fictional transactions and do not rewrite existing payment history. They cover both sides of a leap-day boundary, payment and reversal dates, restricted cash, principal and interest, split refunds, currency rounding and fee ownership. They are not independent professional assurance.
+
 ## MoneyFlow 1.1.1 for Windows x64
 
 - The signed 1.1.1 executable and MSI passed checks against the pinned self-signed certificate and a separately verified DigiCert timestamp. The checks rejected an unsigned executable and a mismatched certificate fingerprint. Defender reported no detections in the executable, ZIP or MSI. Windows can still display an unknown publisher warning. See [installer verification](docs/Installation.md).
