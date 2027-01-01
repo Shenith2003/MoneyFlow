@@ -46,6 +46,7 @@ if ((Get-MoneyFlowFileDigest $ui) -ne '5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E7
 $stage=Join-Path $tools ("build-"+[guid]::NewGuid().ToString('N')+".msi")
 & $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=$version" -d "ProductCode=1E722A7C-EFB3-402C-B26D-445DE77F7C59" -d "ProductVersion=$version" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
 if ($LASTEXITCODE -ne 0) { throw "Windows Installer build or validation failed." }
+& "$PSScriptRoot/Test-Wizard.ps1" -Installer $stage
 if ($SelfSigned -or $SigningThumbprint) {
     Assert-MoneyFlowSignature -File $exe -LocalSigner:$SelfSigned
     Set-MoneyFlowSignature -File $stage -Thumbprint $SigningThumbprint -Timestamp $TimestampUrl -LocalSigner:$SelfSigned

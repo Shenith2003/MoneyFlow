@@ -81,40 +81,87 @@
       <ComponentRef Id="MigrationReference" />
     </Feature>
 
-    <Binary Id="MoneyFlowIcon" SourceFile="$(var.IconFile)" />
+
+    <!-- Keep user records out of the program tree in both wizard and silent installs. -->
+    <SetProperty Id="MoneyFlowDataRoot" Value="[LocalAppDataFolder]MoneyFlow\" After="CostFinalize" Sequence="both" />
+    <CustomAction Id="PreventDataFolderInstall" Error="Choose a separate program folder outside the MoneyFlow data folder." />
+    <InstallExecuteSequence>
+      <Custom Action="PreventDataFolderInstall" Before="InstallValidate" Condition="NOT Installed AND MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot" />
+    </InstallExecuteSequence>
+
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)MoneyFlowBanner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)MoneyFlowDialog.bmp" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <UIRef Id="WixUI_Common" />
     <UI>
       <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
-      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" Bold="yes" />
       <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes" />
-      <TextStyle Id="BrandTitle" FaceName="Segoe UI" Size="18" Bold="yes" Red="7" Green="99" Blue="83" />
+      <TextStyle Id="BrandTitle" FaceName="Segoe UI" Size="20" Bold="yes" Red="7" Green="99" Blue="83" />
+      <TextStyle Id="BrandAccent" FaceName="Segoe UI" Size="10" Bold="yes" Red="7" Green="99" Blue="83" />
       <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
       <Dialog Id="InstallMoneyFlow" Width="370" Height="270" Title="MoneyFlow Setup">
-        <Control Id="Mark" Type="Icon" X="20" Y="21" Width="35" Height="35" FixedSize="yes" IconSize="32" Text="MoneyFlowIcon" />
-        <Control Id="Title" Type="Text" X="62" Y="19" Width="283" Height="33" Transparent="yes" NoPrefix="yes" Text="{\BrandTitle}MoneyFlow" />
-        <Control Id="VersionLabel" Type="Text" X="22" Y="64" Width="326" Height="19" Text="{\WixUI_Font_Title}Windows x64   /   $(var.ReleaseName)" />
-        <Control Id="Intro" Type="Text" X="22" Y="93" Width="325" Height="40" Text="Install MoneyFlow for this Windows account. A shortcut will appear in the Start menu. Your records and backups stay separate from the program files." />
-        <Control Id="Location" Type="Text" X="22" Y="143" Width="325" Height="32" Text="Installation folder: [INSTALLFOLDER]" />
-        <Control Id="Reminder" Type="Text" X="22" Y="184" Width="325" Height="36" Text="Close MoneyFlow before upgrading. Keep a verified backup and its password in separate safe places." />
-        <Control Id="Line" Type="Line" X="0" Y="228" Width="370" Height="1" />
-        <Control Id="Install" Type="PushButton" X="204" Y="239" Width="73" Height="21" Default="yes" Text="&amp;Install">
+        <Control Id="Next" Type="PushButton" X="228" Y="242" Width="65" Height="19" Default="yes" Text="&amp;Next">
+          <Publish Event="NewDialog" Value="MoneyFlowFolder" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="242" Width="60" Height="19" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Artwork" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="139" Y="22" Width="214" Height="32" Transparent="yes" Text="{\BrandTitle}MoneyFlow" />
+        <Control Id="Version" Type="Text" X="140" Y="55" Width="208" Height="17" Transparent="yes" Text="{\BrandAccent}$(var.ReleaseName)  ·  Windows x64" />
+        <Control Id="Intro" Type="Text" X="140" Y="84" Width="205" Height="48" Transparent="yes" Text="Set up your offline finance workspace for this Windows account. Open MoneyFlow from the Start menu after installation." />
+        <Control Id="Tip" Type="Text" X="140" Y="149" Width="208" Height="17" Transparent="yes" Text="{\WixUI_Font_Title}Already using MoneyFlow?" />
+        <Control Id="Backup" Type="Text" X="140" Y="170" Width="205" Height="48" Transparent="yes" Text="Close the app and verify your backup before upgrading. Setup leaves your records and backup files in place." />
+      </Dialog>
+      <Dialog Id="MoneyFlowFolder" Width="370" Height="270" Title="MoneyFlow Setup">
+        <Control Id="Folder" Type="PathEdit" X="20" Y="99" Width="254" Height="20" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+        <Control Id="Change" Type="PushButton" X="280" Y="99" Width="70" Height="20" Text="&amp;Browse...">
+          <Publish Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+          <Publish Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+        </Control>
+        <Control Id="Back" Type="PushButton" X="156" Y="242" Width="65" Height="19" Text="&amp;Back">
+          <Publish Event="NewDialog" Value="InstallMoneyFlow" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="228" Y="242" Width="65" Height="19" Default="yes" Text="&amp;Next">
+          <Publish Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+          <Publish Event="DoAction" Value="WixUIValidatePath_X64" Order="2" />
+          <Publish Event="SpawnDialog" Value="InvalidDirDlg" Order="3" Condition="WIXUI_INSTALLDIR_VALID &lt;&gt; &quot;1&quot;" />
+          <Publish Event="SpawnDialog" Value="MoneyFlowDataWarning" Order="4" Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot; AND MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="5" Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot; AND NOT (MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot)" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="242" Width="60" Height="19" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="20" Y="13" Width="266" Height="23" Transparent="yes" Text="{\BrandAccent}Choose the installation folder" />
+        <Control Id="FolderLabel" Type="Text" X="20" Y="60" Width="330" Height="34" Text="Choose a folder on this PC where your Windows account can save the program files. You can type a path or browse to a folder." />
+        <Control Id="DataTitle" Type="Text" X="20" Y="145" Width="329" Height="17" Text="{\WixUI_Font_Title}Where your data stays" />
+        <Control Id="DataInfo" Type="Text" X="20" Y="167" Width="327" Height="34" Text="Your accounts, transactions and receipts stay in your Windows profile. Choosing a different program folder does not move them." />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+      </Dialog>
+      <Dialog Id="MoneyFlowDataWarning" Width="285" Height="106" Title="MoneyFlow Setup">
+        <Control Id="OK" Type="PushButton" X="111" Y="74" Width="63" Height="19" Default="yes" Cancel="yes" Text="OK">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="284" Y="239" Width="67" Height="21" Cancel="yes" Text="Cancel">
-          <Publish Event="EndDialog" Value="Exit" />
-        </Control>
+        <Control Id="Message" Type="Text" X="18" Y="16" Width="249" Height="50" Text="MoneyFlow keeps your records in this folder. Choose a separate installation folder outside the MoneyFlow data folder." />
       </Dialog>
-      <?foreach DialogName in ErrorDlg;FatalError;FilesInUse;MsiRMFilesInUse;PrepareDlg;ProgressDlg;ResumeDlg;UserExit ?>
+      <?foreach DialogName in BrowseDlg;DiskCostDlg;ErrorDlg;FatalError;FilesInUse;MsiRMFilesInUse;PrepareDlg;ProgressDlg;ResumeDlg;UserExit ?>
       <DialogRef Id="$(var.DialogName)" />
       <?endforeach?>
+      <Publish Dialog="BrowseDlg" Control="OK" Event="DoAction" Value="WixUIValidatePath_X64" Order="3" />
+      <Publish Dialog="BrowseDlg" Control="OK" Event="SpawnDialog" Value="InvalidDirDlg" Order="4" Condition="WIXUI_INSTALLDIR_VALID &lt;&gt; &quot;1&quot;" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
       <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
       <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
       <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
       <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MoneyFlowFolder" Order="1" Condition="NOT Installed" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed" />
       <InstallUISequence>
-        <Show Dialog="InstallMoneyFlow" Before="ExecuteAction" Condition="NOT Installed" />
+        <Show Dialog="InstallMoneyFlow" Before="ProgressDlg" Condition="NOT Installed" />
       </InstallUISequence>
     </UI>
   </Package>
