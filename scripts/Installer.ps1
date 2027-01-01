@@ -46,7 +46,10 @@ if ((Get-MoneyFlowFileDigest $ui) -ne '5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E7
 $stage=Join-Path $tools ("build-"+[guid]::NewGuid().ToString('N')+".msi")
 & $wix build -arch x64 -ext $ui -d "AppFolder=$folder" -d "IconFile=$icon" -d "ReleaseName=$version" -d "ProductCode=53079F0E-11BD-457B-B6B5-ECF57E72B96E" -d "ProductVersion=$version" -pdbtype none -out $stage (Join-Path $root "installer/MoneyFlow.wxs")
 if ($LASTEXITCODE -ne 0) { throw "Windows Installer build or validation failed." }
-& "$PSScriptRoot/Test-Wizard.ps1" -Installer $stage
+# Windows Installer COM can hold a read handle until its host exits.
+# Finish the read-only checks in a child process before SignTool opens the MSI.
+& powershell.exe -NoProfile -File "$PSScriptRoot/Test-Wizard.ps1" -Installer $stage
+if ($LASTEXITCODE -ne 0) { throw "Installer wizard verification failed." }
 if ($SelfSigned -or $SigningThumbprint) {
     Assert-MoneyFlowSignature -File $exe -LocalSigner:$SelfSigned
     Set-MoneyFlowSignature -File $stage -Thumbprint $SigningThumbprint -Timestamp $TimestampUrl -LocalSigner:$SelfSigned
