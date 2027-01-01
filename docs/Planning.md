@@ -15,10 +15,25 @@ Editing loan terms keeps the original account and principal. Deleting the schedu
 1. Open **Bills & subscriptions → New bill**. Choose the first due date, amount and frequency. You can set a last date and enable a reminder.
 2. Use **Edit** to update the name, category, usual amount or schedule. **Record payment** opens the oldest unpaid installment. Enter the actual **Bill total for this date** and the **Amount paid now** separately. A Rs. 5,650 invoice with a Rs. 4,000 payment leaves Rs. 1,650. The next month can have a different price. Use **Schedule & history** to choose a different installment or inspect linked journal numbers. To pay an installment before its due date, enter the actual payment date.
 3. If a bank import or manual expense already recorded the payment, select **Link a recorded expense**. Choose the existing journal instead of paying twice. A journal can be linked once. Only unreversed, whole expense or credit card purchase entries in the matching profile and currency are eligible.
-4. Otherwise, select a payment account and enter the full or partial amount. Confirm the preview. The new expense and its link commit together. A subsequent payment cannot exceed the balance due.
+4. Otherwise, select a payment account and enter the amount that left it. Confirm the preview. The expense, discount and bill link are saved together. A negative balance is credit toward later charges on this schedule.
 5. A reversed payment reopens the unpaid amount. To correct a payment, reverse it in **Transactions** and record the replacement. Use **Cancel schedule** to stop further reminders and installments while preserving linked payments.
 
 **Schedule & history → Change this bill total** corrects the total on an existing invoice, even one already marked paid. A larger total reopens the difference. Payments already recorded remain in the ledger. A recorded period keeps its price when you edit the usual amount.
+
+### Discounts and advance payments
+
+| Charge | Previous credit | Discount | Paid now | Closing balance |
+|---:|---:|---:|---:|---|
+| Rs. 5,401 | Rs. 0 | Rs. 1,376 | Rs. 4,025 | Rs. 0 paid in full |
+| Rs. 5,401 | Rs. 0 | Rs. 0 | Rs. 4,025 | Rs. 1,376 still due |
+| Rs. 5,401 | Rs. 0 | Rs. 0 | Rs. 6,000 | −Rs. 599 credit |
+| Rs. 5,401 | Rs. 599 | Rs. 0 | Rs. 4,802 | Rs. 0 paid in full |
+
+For a discounted payment, enter the original total and the actual cash or card charge. Select **Use difference as discount** to settle the gap, or type a smaller discount to leave part of the bill open. Leave the discount at zero for a normal partial payment. Only the cash or card amount is posted. A discount belongs to its payment. **Schedule & history → Edit discount** changes it without posting again. Reversing or unlinking a payment removes its effect on the bill.
+
+An advance stays on this schedule. The next charge uses the credit first. If several dates are covered, the next reminder skips them. Use **Schedule & history** to view any covered date, change the actual charge or record another payment. A remaining credit on a final or one-time bill stays visible there. It is never transferred to another bill or treated as wallet income.
+
+If the next invoice already shows the reduced amount, select **My bill already deducts the previous credit** and enter the amount after that credit but before any new discount. Otherwise enter the original charge. When credit covers the whole invoice, record the original charge with **Change this bill total**. No new payment is required.
 
 ### Installment purchases
 

@@ -48,13 +48,19 @@
 - **Personal and business accounts.** Track income, expenses, transfers, card purchases and repayments across profiles. MoneyFlow balances each journal separately in each currency.
 - **Statements and reports.** Review CSV or Excel imports before posting, check for duplicate entries and reconcile balances. Export reports as PDF, XLSX or CSV.
 
-## Manage your records in 1.3.0
+## Bill credits and discounts in 1.4.0
+
+Pay Rs. 6,000 on a Rs. 5,401 router bill and the balance becomes **−Rs. 599**. Another Rs. 5,401 charge would need Rs. 4,802. If your provider has already applied the credit, tick the corresponding option before entering the reduced invoice.
+
+රු. 5,401ක බිලකට රු. 4,025ක් ගෙවා ඉතිරිය වට්ටමක් ලෙස ලැබුණා නම් **වෙනස වට්ටමක් ලෙස යොදන්න** තෝරන්න. රු. 1,376 වට්ටම වෙනම පෙන්වන අතර වියදම රු. 4,025යි. [See examples and payment history](docs/Planning.md#discounts-and-advance-payments).
+
+## Manage your records
 
 Open **Profiles** to rename a profile, switch between personal and business, or delete one profile. **Settings → Manage data → Clear all data** starts a new workspace. Make a [verified backup](docs/Backup.md) first if you may need these records again.
 
 **පැතිකඩ** තුළ නම සහ වර්ගය වෙනස් කළ හැකියි. එක් පැතිකඩක් මැකීමට `DELETE` ටයිප් කරන්න. **සැකසුම් → දත්ත කළමනාකරණය → සියලු දත්ත මකන්න** තුළ `CLEAR ALL` ටයිප් කළ විට සියලු පැතිකඩ මැකීමට තහවුරු කළ හැකියි. කලින් ගත් උපස්ථ සහ යෙදුම් අගුල ඉවත් නොවේ.
 
-Upgrading from 1.2.0? Use **Settings → Check for updates**. Earlier releases need the [Windows installer](https://github.com/Shenith2003/MoneyFlow/releases/latest). [Read the release notes](CHANGELOG.md).
+Upgrading from 1.2.0 or 1.3.0? Use **Settings → Check for updates**. Earlier releases need the [Windows installer](https://github.com/Shenith2003/MoneyFlow/releases/latest). [Read the release notes](CHANGELOG.md).
 
 | Workflow | What you can do |
 |---|---|

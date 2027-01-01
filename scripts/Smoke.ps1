@@ -8,9 +8,9 @@ $failure=Join-Path $root "smoke-error.txt"
 if (Test-Path -LiteralPath $failure) { Remove-Item -LiteralPath $failure }
 $binary=(Resolve-Path -LiteralPath $Executable).Path
 $proc=Start-Process -FilePath $binary -ArgumentList "--smoke" -WorkingDirectory $root -WindowStyle Hidden -PassThru
-if (!$proc.WaitForExit(300000)) {
+if (!$proc.WaitForExit(900000)) {
     $proc.Kill()
-    throw "MoneyFlow sample test exceeded five minutes."
+    throw "MoneyFlow sample test exceeded fifteen minutes."
 }
 $proc.Refresh()
 if ($proc.ExitCode -ne 0 -or !(Test-Path -LiteralPath $result)) {

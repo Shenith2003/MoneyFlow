@@ -1,5 +1,12 @@
 # Development status
 
+## MoneyFlow 1.4.0 for Windows x64
+
+- Windows 11 Pro x64 Release build completed with zero warnings or errors. All 273 automated tests passed with no skips. Coverage includes credit across multiple cycles, discounts, partial payments, edits, reversals, historical balances, linked expenses and backup validation.
+- The English and Sinhala desktop checks used sample data. Paying 4,025 on a 5,401 bill with a 1,376 discount settled the bill. Paying 6,000 on a separate 5,401 bill left a balance of −599 and reduced the following 5,401 bill to 4,802. Wallet activity, calendar and report totals were checked. The desktop suite exercised 17 pages and 22 reports in both languages, 136 simulated layouts and 28 dialog cancellations. The isolated desktop process now has 15 minutes to finish on slower systems.
+- A sample from the signed 1.3.0 app upgraded from planning schema 2 to 3 with 40 journals, 24 existing tables and the original protected key preserved. Restoring an older archive with a separate key and resetting the isolated copy also passed. Existing payments default to zero discount.
+- Checks used isolated data. Windows 10, a clean Windows 11 installation and independent security and accounting reviews remain outstanding.
+
 ## MoneyFlow 1.3.0 for Windows x64
 
 - [Latest stable release at publication](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.3.0) built from `e75e88e`. All five published asset hashes matched. The updater retrieved the public signed descriptor and verified the full MSI download. Both binaries passed the pinned certificate and timestamp checks. The self-signed chain remains untrusted by Windows.

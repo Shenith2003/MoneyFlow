@@ -135,7 +135,8 @@ public sealed class DebtContactTests : IDisposable
                 ALTER TABLE Plans DROP COLUMN Revision;
                 ALTER TABLE Plans DROP COLUMN Provider;
                 ALTER TABLE Plans DROP COLUMN Installments;
-                DELETE FROM PlanningSchema WHERE Version=2;
+                ALTER TABLE BillPayments DROP COLUMN Discount;
+                DELETE FROM PlanningSchema WHERE Version>=2;
                 DELETE FROM Contacts;
                 """;
             sql.ExecuteNonQuery();

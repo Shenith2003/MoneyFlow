@@ -20,7 +20,8 @@ public sealed record Plan(PlanType Type, string Name, long ProfileId, string Cur
     public override string ToString() => Name;
 }
 
-public record Payment(long PlanId, DateTime Due, long JournalId, DateTime Date, long Amount, bool Reversed, long AccountId);
+public record Payment(long PlanId, DateTime Due, long JournalId, DateTime Date, long Amount, bool Reversed,
+    long AccountId, long Discount = 0);
 public record Reminder(Plan Plan, DateTime Date, long Remaining)
 {
     public string Name => Plan.Name;
@@ -89,8 +90,17 @@ public sealed partial class Ledger
         // earlier databases. Keep the planning schema version independent.
         Run(db, tx, "CREATE TABLE IF NOT EXISTS PlanningSchema(Version INTEGER PRIMARY KEY) STRICT");
         var version = Scalar(db, tx, "SELECT MAX(Version) FROM PlanningSchema");
-        if (version > 2) throw new InvalidDataException("These plans require a newer MoneyFlow version.");
-        if (version == 2) return;
+        if (version > 3) throw new InvalidDataException("These plans require a newer MoneyFlow version.");
+        if (version == 3) return;
+        if (version < 2) UpgradePlanningToV2(db,tx,version);
+        Run(db,tx,"""
+            ALTER TABLE BillPayments ADD COLUMN Discount INTEGER NOT NULL DEFAULT 0 CHECK(Discount>=0);
+            INSERT INTO PlanningSchema(Version) VALUES(3);
+            """);
+    }
+
+    static void UpgradePlanningToV2(SqliteConnection db, SqliteTransaction tx, long version)
+    {
         if (version == 0) Run(db, tx, """
             CREATE TABLE Plans(
                 Id INTEGER PRIMARY KEY, Type TEXT NOT NULL, Name TEXT NOT NULL,
@@ -236,10 +246,10 @@ public sealed partial class Ledger
     internal List<Payment> ReadPayments(DateTime? through) => Read(db => Query(db, null, """
         SELECT b.PlanId,b.Due,b.JournalId,j.Date,j.Amount,
             EXISTS(SELECT 1 FROM LedgerTransactions r WHERE r.OriginalId=j.Id AND r.Kind='Reversal' AND r.Date<=@p0),
-            j.AccountId
+            j.AccountId,b.Discount
         FROM BillPayments b JOIN LedgerTransactions j ON j.Id=b.JournalId WHERE j.Date<=@p0 ORDER BY j.Date DESC
         """, r => new Payment(r.GetInt64(0), new(r.GetInt64(1)), r.GetInt64(2), new(r.GetInt64(3)),
-            r.GetInt64(4), r.GetBoolean(5), r.GetInt64(6)), through ?? DateTime.MaxValue));
+            r.GetInt64(4), r.GetBoolean(5), r.GetInt64(6), r.GetInt64(7)), through ?? DateTime.MaxValue));
 
     internal static void CheckPlanCash(SqliteConnection db, SqliteTransaction tx, Plan p, long cash, bool card)
     {
@@ -281,7 +291,7 @@ public sealed partial class Ledger
     });
 
     internal long RecordBill(Plan p, DateTime due, Posting? request, long existing, long? billTotal,
-        long? expectedRevision, bool priceOnly = false) => Write((db, tx) =>
+        long? expectedRevision, bool priceOnly = false, long discount = 0) => Write((db, tx) =>
     {
         if (!p.Bill || !p.Active) throw new ArgumentException("Choose an active bill or subscription.");
         if ((expectedRevision.HasValue && expectedRevision != p.Revision) ||
@@ -293,6 +303,8 @@ public sealed partial class Ledger
             ?? throw new ArgumentException("Choose a valid due date.");
         var total = billTotal ?? cycle.Amount;
         if (total <= 0) throw new ArgumentException("Enter the full amount of this bill.");
+        if (discount < 0 || discount > total || priceOnly && discount != 0)
+            throw new ArgumentException("The discount must be between zero and the full bill amount.");
         prices[due.Date] = total;
         if (p.InstallmentPlan) BillSchedule.Installments(p, prices);
         long journal = existing;
@@ -301,10 +313,9 @@ public sealed partial class Ledger
             CheckPlanCash(db, tx, p, request.AccountId, true);
             journal = Post(db, tx, request);
         }
-        long amount = 0;
         if (!priceOnly)
         {
-            amount = Scalar(db, tx, """
+            var amount = Scalar(db, tx, """
                 SELECT j.Amount FROM LedgerTransactions j JOIN Accounts a ON a.Id=j.AccountId
                 WHERE j.Id=@p0 AND j.Kind IN ('Expense','CardPurchase') AND a.ProfileId=@p1 AND a.Currency=@p2
                 AND NOT EXISTS (SELECT 1 FROM LedgerTransactions r WHERE r.OriginalId=j.Id AND r.Kind='Reversal')
@@ -315,31 +326,6 @@ public sealed partial class Ledger
         }
         else if (journal != 0 || request != null || billTotal == null)
             throw new ArgumentException("Change the bill price separately from recording a payment.");
-        // A reversal frees its payment only at its effective date. Check the
-        // whole interval from the proposed expense onward, including later
-        // payments. Group simultaneous changes before measuring the peak.
-        long overpaid = Scalar(db, tx, """
-            WITH linked AS (
-                SELECT j.Id,j.Date,j.Amount FROM BillPayments b
-                JOIN LedgerTransactions j ON j.Id=b.JournalId
-                WHERE b.PlanId=@p0 AND b.Due=@p1
-            ), changes(moment,delta) AS (
-                SELECT Date,Amount FROM linked
-                UNION ALL
-                SELECT r.Date,-l.Amount FROM linked l
-                JOIN LedgerTransactions r ON r.OriginalId=l.Id AND r.Kind='Reversal'
-                UNION ALL
-                SELECT Date,0 FROM LedgerTransactions WHERE Id=@p2
-            ), balances AS (
-                SELECT moment,SUM(SUM(delta)) OVER (ORDER BY moment) AS paid
-                FROM changes GROUP BY moment
-            )
-            SELECT 1 FROM balances WHERE paid>@p3
-                OR (moment >= (SELECT Date FROM LedgerTransactions WHERE Id=@p2) AND paid>@p3-@p4)
-            LIMIT 1
-            """, p.Id, due.Date, journal, total, amount);
-        if (overpaid != 0)
-            throw new ArgumentException("The payment would exceed the bill amount. Check the payment and reversal dates.");
         Run(db, tx, """
             INSERT INTO BillAmounts(PlanId,Due,Amount) VALUES(@p0,@p1,@p2)
             ON CONFLICT(PlanId,Due) DO UPDATE SET Amount=excluded.Amount
@@ -347,12 +333,39 @@ public sealed partial class Ledger
         Run(db, tx, "UPDATE Plans SET Revision=Revision+1 WHERE Id=@p0", p.Id);
         if (priceOnly)
         {
+            ValidateBillDiscounts(db,tx,p.Id,due.Date.Ticks);
             Audit(db, tx, "Edit", "BillAmount", p.Id);
             return 0;
         }
-        Run(db, tx, "INSERT INTO BillPayments(JournalId,PlanId,Due) VALUES(@p0,@p1,@p2)", journal, p.Id, due.Date);
+        Run(db, tx, "INSERT INTO BillPayments(JournalId,PlanId,Due,Discount) VALUES(@p0,@p1,@p2,@p3)", journal, p.Id, due.Date,discount);
+        ValidateBillDiscounts(db,tx,p.Id,due.Date.Ticks);
+        if(!BackupVault.BillPaymentsFit(db,tx,p.Id))
+            throw new ArgumentException("The combined payments exceed the supported range.");
         Audit(db, tx, "Link", "BillPayment", journal);
         return journal;
+    });
+
+    static void ValidateBillDiscounts(SqliteConnection db,SqliteTransaction tx,long planId,long due)
+    {
+        if(!BackupVault.BillDiscountsValid(db,tx,planId,due))
+            throw new ArgumentException("Discounts cannot exceed the bill total at any payment date.");
+    }
+
+    internal void ChangeDiscount(Plan expected,long journalId,long discount) => Write((db,tx) =>
+    {
+        var plan=RequireCurrentPlan(db,tx,expected);
+        if(!plan.Bill || !plan.Active || discount<0)
+            throw new ArgumentException("Choose an active bill and a non-negative discount.");
+        var due=Query(db,tx,"""
+            UPDATE BillPayments SET Discount=@p0 WHERE PlanId=@p1 AND JournalId=@p2
+                AND NOT EXISTS (SELECT 1 FROM LedgerTransactions WHERE OriginalId=@p2 AND Kind='Reversal')
+            RETURNING Due
+            """,r=>r.GetInt64(0),discount,plan.Id,journalId);
+        if(due.Count!=1) throw new ArgumentException("Select a current payment on this bill.");
+        ValidateBillDiscounts(db,tx,plan.Id,due[0]);
+        Run(db,tx,"UPDATE Plans SET Revision=Revision+1 WHERE Id=@p0",plan.Id);
+        Audit(db,tx,"Edit discount","BillPayment",journalId);
+        return true;
     });
 
     internal long RevalueAccount(Account expected, long newValue, bool verified, string reason, string key) => Write((db, tx) =>

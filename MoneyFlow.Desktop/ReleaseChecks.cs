@@ -166,6 +166,48 @@ public partial class MainWindow
         folder.Delete();
     }
 
+    void CheckBillCreditForm(long owner)
+    {
+        if(!smoke || !demo)throw new InvalidOperationException("Requires sample data.");
+        vm.ProfileId=owner;
+        var first=new DateTime(2025,1,1);
+        vm.From=first;
+        vm.To=Finance.End(first.AddMonths(2));
+        vm.SetPeriod("Custom range");
+        var cash=Db.CreateAccount(new("Cash",AccountKind.Wallet,owner,Created:first),2_000_000);
+        var id=Plans.Add(new(PlanType.Bill,"Router",owner,"LKR",new(first,540_100,Cycle.Monthly),[]));
+        Db.Post(new(Kind.Expense,cash,402_500,first,Description:"Router"));
+        Go("Bills");
+        var invoice=Plans.Unpaid(Plans.All(owner).Single(),Plans.Payments())!;
+        SubmitSampleForm(()=>PayCycle(invoice),window=>
+        {
+            var fields=CheckControls<TextBox>(window).ToArray();
+            var paid=fields.Single(x=>AutomationProperties.GetName(x)==Tr("Amount paid now","දැන් ගෙවූ මුදල"));
+            var discount=fields.Single(x=>AutomationProperties.GetName(x).StartsWith(Tr("Discount this payment","මෙවර වට්ටම"),StringComparison.Ordinal));
+            discount.Text="1376";
+            if(paid.Text!="4025.00")throw new InvalidOperationException("Cash suggestion ignored a discount.");
+            discount.Text="0";
+            paid.Text="6000";
+            if(!CheckControls<TextBlock>(window).Any(x=>x.Text.Contains(Money(-59_900))))
+                throw new InvalidOperationException("The payment preview did not show credit.");
+            var link=CheckControls<CheckBox>(window).Single();
+            link.IsChecked=true;
+            var apply=CheckControls<Button>(window).Single(b=>Equals(b.Content,Tr("Use difference as discount","වෙනස වට්ටමක් ලෙස යොදන්න")));
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,apply));
+            if(discount.Text!="1376.00")throw new InvalidOperationException("Unexpected discount on a linked expense.");
+        },Tr("Confirm payment","ගෙවීම තහවුරු කරන්න"));
+        var feb=first.AddMonths(1);
+        Plans.Pay(id,feb,cash,600_000,feb,"sample-"+owner);
+        var rows=PlanReport("Bills");
+        if(rows.Length!=4 || rows[1][5]!=Money(137_600) || rows[1][6]!=Money(402_500) || rows[1][7]!=Money(0)
+            || rows[2][7]!=Money(-59_900) || rows[3][4]!=Money(59_900) || rows[3][7]!=Money(480_200)
+            || Db.Accounts().Single(x=>x.Id==cash).Balance!=997_500)
+            throw new InvalidOperationException("Unexpected bill statement or wallet balance.");
+        var events=CalendarLines(first,vm.To).Where(x=>x.Scheduled).ToArray();
+        if(events.Length!=1 || events[0].Amount!=Money(480_200))
+            throw new InvalidOperationException("Incorrect upcoming bill after credit.");
+    }
+
     async Task ExerciseReleaseChecks()
     {
         if (!smoke || !demo) throw new InvalidOperationException("Sample workflows require a temporary workspace.");
@@ -189,6 +231,7 @@ public partial class MainWindow
                     CheckControls<TextBox>(window).Single().Text="Reviewed profile";
                 },Tr("Save","සුරකින්න"));
                 var changed = Db.Profiles().Single(p=>p.Id==disposable && p.Name=="Reviewed profile");
+                CheckBillCreditForm(disposable);
                 var delete = Tr("Delete profile","පැතිකඩ මකන්න");
                 SubmitSampleForm(()=>ReviewClear(changed),window=>
                 {

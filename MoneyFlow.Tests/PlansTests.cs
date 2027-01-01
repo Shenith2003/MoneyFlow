@@ -46,7 +46,7 @@ public class PlansTests : IDisposable
         planner.Link(id,day,payment);
         Assert.Throws<ArgumentException>(()=>planner.Link(id,day,payment));
         Assert.Equal(1500,Assert.Single(planner.Due(profile,day)).Remaining);
-        Assert.Throws<ArgumentException>(()=>planner.Pay(id,day,cash,1600,day,"invalid"));
+        Assert.Throws<ArgumentException>(()=>planner.Pay(id,day,cash,1600,day,"invalid",discount:-1));
         Assert.Equal(2,db.History().Count);
         long last = planner.Pay(id,day,cash,1500,day,"complete");
         Assert.Equal(day.AddMonths(1),Assert.Single(planner.Due(profile,day)).Date);
@@ -83,7 +83,7 @@ public class PlansTests : IDisposable
         long id = planner.Add(Bill());
         long journal = planner.Pay(id,day,card,3500,day,"one");
         Assert.Throws<ArgumentException>(()=>planner.Pay(id,day,card,3500,day,"one"));
-        Assert.Throws<ArgumentException>(()=>planner.Pay(id,day,card,3500,day,"different"));
+        Assert.Throws<InvalidOperationException>(()=>planner.Pay(id,day,card,3500,day,"stale",expectedRevision:0));
         Assert.Throws<ArgumentException>(()=>planner.Pay(id,day.AddMonths(1),card,3500,DateTime.Today.AddDays(1),"future"));
         Assert.Equal(Kind.CardPurchase,db.History().Single(j=>j.Id==journal).Data.Kind);
         Assert.Equal(-3500,db.Accounts().Single(a=>a.Id==card).Balance);

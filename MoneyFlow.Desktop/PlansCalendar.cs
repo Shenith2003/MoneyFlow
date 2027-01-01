@@ -18,6 +18,9 @@ public partial class MainWindow
         var lines = new List<CalendarLine>();
         var accounts = BalanceAccounts();
         var history = Db.History(first,last);
+        var payments = Plans.Payments();
+        var discounts = payments.Where(x=>x.JournalId>0 && !x.Reversed && x.Discount>0 && x.Date>=first && x.Date<=last)
+            .ToDictionary(x=>x.JournalId,x=>x.Discount);
         foreach (var j in history)
         {
             var affected = j.Entries.Where(e=>e.AccountId != null && e.Currency == Currency &&
@@ -27,12 +30,13 @@ public partial class MainWindow
             if (amount == 0) amount = affected.Where(e=>e.Amount>0).Sum(e=>e.Amount);
             string label = $"{PlanActivity(j.Data.Kind)}   ·   #{j.Id}";
             if (j.Data.Description.Length > 0 && !Private) label += $"   ·   {j.Data.Description}";
+            if (!Private && discounts.TryGetValue(j.Id,out var discount))
+                label += $"   ·   {Local("Discount")} {Money(discount)}";
             lines.Add(new(j.Data.Date,label,Money(amount),false));
         }
         foreach (var a in accounts)
             foreach (var count in Db.Counts(a.Id).Where(c=>c.Date>=first && c.Date<=last))
                 lines.Add(new(count.Date,Local("Reconciled") + (Private ? "" : $"   ·   {a.Name}"),Money(count.Actual),false));
-        var payments = Plans.Payments();
         foreach(var saved in Db.Library().Where(x=>x.Frequency is "Daily" or "Weekly" or "Monthly" or "Yearly"))
         {
             var account=accounts.FirstOrDefault(a=>a.Id==saved.Data.AccountId);
@@ -48,8 +52,11 @@ public partial class MainWindow
             {
                 foreach (var bill in Plans.Cycles(p,last,payments).Where(b=>b.Date>=first))
                 {
-                    if (bill.Remaining == 0 || !p.Active) continue;
-                    lines.Add(new(bill.Date,name,Money(bill.Remaining),true,bill.Date<DateTime.Today));
+                    if (bill.Remaining <= 0 || !p.Active) continue;
+                    var label = name;
+                    if (!Private && bill.CreditIn > 0) label += $"   ·   {Local("Credit in")} {Money(bill.CreditIn)}";
+                    if (!Private && bill.Discount > 0) label += $"   ·   {Local("Discount")} {Money(bill.Discount)}";
+                    lines.Add(new(bill.Date,label,Money(bill.Remaining),true,bill.Date<DateTime.Today));
                 }
             }
             else if (p.Type == PlanType.Loan && accounts.FirstOrDefault(a=>a.Id==p.AccountIds[0]) is { } loan)
@@ -148,16 +155,19 @@ public partial class MainWindow
         switch(type)
         {
             case "Bills":
-                result.Add(["Bill","Profile","Due","Scheduled","Paid","Remaining","Status"]);
+                result.Add(["Bill","Profile","Due","Bill total","Credit in","Discount","Paid","Balance","Status"]);
                 var links = Plans.Payments(To);
                 foreach (var p in plans.Where(p=>p.Bill))
                 {
                     var payments = links.Where(x=>x.PlanId==p.Id).ToList();
+                    // Compute from the start of the schedule so earlier credits reach
+                    // this period. Only the final display is filtered by date or account.
                     foreach (var item in Plans.Cycles(p,To,payments).Where(x=>x.Date>=From.Date))
                     {
                         if (filter!=null && !payments.Any(x=>x.Due==item.Date && x.AccountId==filter && !x.Reversed)) continue;
                         result.Add([p.InstallmentPlan ? $"{p.Provider} · {p.Name}" : p.Name,names[p.ProfileId],DateLabel(item.Date),Money(item.Amount),
-                            Money(item.Paid),p.Active ? Money(item.Remaining) : "—",PlanState(item.Status(DateTime.Today, To))]);
+                            Money(item.CreditIn),Money(item.Discount),Money(item.Paid),
+                            p.Active || item.Remaining <= 0 ? Money(item.Remaining) : "—",PlanState(item.Status(DateTime.Today, To))]);
                     }
                 }
                 break;

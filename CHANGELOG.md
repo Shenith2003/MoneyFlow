@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 • Bill credits and discounts
+
+- Overpay a bill or subscription and see the negative balance roll into later cycles. Fully covered dates no longer generate reminders. Enter a net invoice when the provider has already deducted the credit.
+- Enter the discount alongside the amount actually paid, or calculate it from the remaining gap. Edit a discount on an existing payment or link a previously posted expense. The wallet and expense reports reflect only actual payments.
+- Review the incoming credit, payment, discount and signed balance in bill history and reports. Reversals remove the payment and its discount from the effective reversal date.
+- Planning schema 3 assigns zero discount to existing payments. Back up before upgrading. Older applications cannot open the upgraded planning database.
+
 ## 1.3.0 • Profiles and data management
 
 - Rename a profile, change its type or permanently delete an independent profile. Clear the entire active workspace separately in Settings. Both actions show the affected records and require typed confirmation.

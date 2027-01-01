@@ -130,7 +130,7 @@ public sealed partial class LedgerTests
     [InlineData(0, false)]
     [InlineData(2, false)]
     [InlineData(2, true)]
-    public void ReportAuditBillCannotBeOverpaidBeforeAnExistingReversal(int offset, bool link)
+    public void ReportAuditCreditOnBackdatedPaymentEndsAtExistingReversal(int offset, bool link)
     {
         var plans = new Planner(ledger);
         long wallet = Add(AccountKind.Wallet, 10_000);
@@ -142,21 +142,20 @@ public sealed partial class LedgerTests
         if (link)
         {
             var expense = ledger.Post(new(Kind.Expense, wallet, 301, proposed));
-            Assert.Throws<ArgumentException>(() => plans.Link(id, Start, expense));
-            Assert.Equal(9_699, Balance(wallet));
+            plans.Link(id, Start, expense);
         }
         else
         {
-            Assert.Throws<ArgumentException>(() => plans.Pay(id, Start, wallet, 301, proposed, "excess"));
-            Assert.Equal(10_000, Balance(wallet));
+            plans.Pay(id, Start, wallet, 301, proposed, "excess");
         }
-        Assert.Single(plans.Payments());
-        plans.Pay(id, Start, wallet, 300, proposed, "partial");
-        plans.Pay(id, Start, wallet, 700, reversed, "replacement");
+        Assert.Equal(9_699, Balance(wallet));
+        Assert.Equal(2,plans.Payments().Count);
         var bill = Assert.Single(plans.All());
         long Left(DateTime asOf) =>
             Assert.Single(plans.Cycles(bill, asOf, plans.Payments(asOf))).Remaining;
-        Assert.Equal(0, Left(reversed.AddTicks(-1)));
+        Assert.Equal(-1, Left(reversed.AddTicks(-1)));
+        Assert.Equal(699, Left(reversed));
+        plans.Pay(id, Start, wallet, 699, reversed, "replacement");
         Assert.Equal(0, Left(reversed));
     }
 }

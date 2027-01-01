@@ -25,7 +25,7 @@ public partial class MainWindow
     });
     string PlanState(string label) => Tr(label,label switch
     {
-        "Paid"=>"ගෙවා ඇත", "Cancelled"=>"අවලංගුයි", "Overdue"=>"කල් ඉකුත්",
+        "Paid"=>"ගෙවා ඇත", "Credit"=>"වැඩිපුර ගෙවා ඇත", "Cancelled"=>"අවලංගුයි", "Overdue"=>"කල් ඉකුත්",
         "Partially paid"=>"කොටසක් ගෙවා ඇත", "Partially paid · overdue"=>"කොටසක් ගෙවා ඇත · කල් ඉකුත්",
         "Upcoming"=>"ඉදිරියට", "Reversed"=>"ආපසු හරවා ඇත", "Met"=>"සපුරා ඇත",
         "Missed"=>"මඟ හැරුණු", "Open"=>"විවෘත", "Verified"=>"තහවුරු කළ", "Estimate"=>"ඇස්තමේන්තුව",

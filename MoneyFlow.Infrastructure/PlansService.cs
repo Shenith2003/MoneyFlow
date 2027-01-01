@@ -2,16 +2,19 @@ using MoneyFlow.Domain;
 
 namespace MoneyFlow.Infrastructure;
 
-public record BillCycle(Plan Plan, DateTime Date, long Paid, long? CycleAmount = null)
+public record BillCycle(Plan Plan, DateTime Date, long Paid, long? CycleAmount = null,
+    long Discount = 0, long CreditIn = 0)
 {
     public long Amount => CycleAmount ?? Plan.Schedule.Amount;
-    public long Remaining => checked(Amount - Paid);
+    public long Remaining => checked(Amount - Discount - Paid - CreditIn);
+    public long CreditOut => Remaining < 0 ? checked(-Remaining) : 0;
     public string Status(DateTime today, DateTime? through = null)
     {
         var asOf = through is DateTime cutoff && cutoff < today ? cutoff.Date : today.Date;
-        return Remaining == 0 ? "Paid" : !Plan.Active ? "Cancelled"
-            : Date < asOf ? Paid == 0 ? "Overdue" : "Partially paid · overdue"
-            : Paid > 0 ? "Partially paid" : "Upcoming";
+        bool applied = Paid > 0 || CreditIn > 0 || Discount > 0;
+        return Remaining < 0 ? "Credit" : Remaining == 0 ? "Paid" : !Plan.Active ? "Cancelled"
+            : Date < asOf ? applied ? "Partially paid · overdue" : "Overdue"
+            : applied ? "Partially paid" : "Upcoming";
     }
     public override string ToString() => $"{Plan.Name} · {Date:d} · {Plan.Currency}";
 }
@@ -60,6 +63,8 @@ public sealed class Planner(Ledger db)
     }
     public string? RetiredLoanReference(long accountId) => db.RetiredLoanReference(accountId);
     public void UnlinkPayment(Plan plan, long journalId) => db.UnlinkPayment(plan,journalId);
+    public void ChangeDiscount(Plan plan, long journalId, long discount) =>
+        db.ChangeDiscount(plan,journalId,discount);
     public void EditBill(Plan updated) => db.EditBill(updated);
     public bool HasBillAmounts(long id) => db.ReadBillPrices(id).Count != 0;
     public void ChangeBillTotal(BillCycle bill, long amount) =>
@@ -72,12 +77,18 @@ public sealed class Planner(Ledger db)
     {
         if (!plan.Bill) throw new ArgumentException("Choose a bill or subscription.");
         var paid = payments.Where(x => x.PlanId == plan.Id && !x.Reversed)
-            .GroupBy(x => x.Due).ToDictionary(x => x.Key, x => x.Sum(a => a.Amount));
+            .GroupBy(x => x.Due).ToDictionary(x => x.Key, x => (Cash:x.Sum(a => a.Amount), Discount:x.Sum(a => a.Discount)));
         var prices = db.ReadBillPrices(plan.Id);
+        // Each invoice owns its unpaid amount. Only a surplus rolls into the
+        // next occurrence, with no new expense, income or second payment.
+        long credit = 0;
         foreach (var cycle in BillSchedule.Until(plan, through, prices))
         {
             if (plan.CancelledAt is { } cancel && cycle.Due > cancel.Date && !prices.ContainsKey(cycle.Due)) continue;
-            yield return new(plan, cycle.Due, paid.GetValueOrDefault(cycle.Due), cycle.Amount);
+            var settled = paid.GetValueOrDefault(cycle.Due);
+            var bill = new BillCycle(plan,cycle.Due,settled.Cash,cycle.Amount,settled.Discount,credit);
+            credit = bill.CreditOut;
+            yield return bill;
         }
     }
 
@@ -85,7 +96,7 @@ public sealed class Planner(Ledger db)
         plan.Active ? Cycles(plan, DateTime.MaxValue, payments).FirstOrDefault(c => c.Remaining > 0) : null;
 
     public long Pay(long id, DateTime due, long accountId, long amount, DateTime date, string key,
-        long? billTotal = null, long? expectedRevision = null)
+        long? billTotal = null, long? expectedRevision = null, long discount = 0)
     {
         if (date.Date>DateTime.Today) throw new ArgumentException("Record payments only after they occur.");
         var p = Find(id);
@@ -93,11 +104,12 @@ public sealed class Planner(Ledger db)
         var kind = a.Kind == AccountKind.CreditCard ? Kind.CardPurchase : Kind.Expense;
         return db.RecordBill(p, due, new(kind, accountId, amount, date,
             Category: p.Category.Length == 0 ? "Bills" : p.Category, Description: p.Name,
-            Party: p.Name, Plan: $"Bill/{id}/{due:yyyyMMdd}", Key: key), 0, billTotal, expectedRevision);
+            Party: p.Name, Plan: $"Bill/{id}/{due:yyyyMMdd}", Key: key), 0, billTotal, expectedRevision,discount:discount);
     }
 
-    public long Link(long id, DateTime due, long journalId, long? billTotal = null, long? expectedRevision = null) =>
-        db.RecordBill(Find(id), due, null, journalId, billTotal, expectedRevision);
+    public long Link(long id, DateTime due, long journalId, long? billTotal = null, long? expectedRevision = null,
+        long discount = 0) =>
+        db.RecordBill(Find(id), due, null, journalId, billTotal, expectedRevision,discount:discount);
 
     public long StartLoan(Plan loan, DateTime date, AccountKind kind, long? cash, string key,
         long? contactId = null, string? reference = null)

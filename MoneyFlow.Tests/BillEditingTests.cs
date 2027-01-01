@@ -50,11 +50,11 @@ public sealed partial class LedgerTests
         long id = planner.Add(new(PlanType.Bill, "Water", profile, "LKR", new(Start, 700, Cycle.Monthly), []));
         long first = planner.Pay(id, Start, wallet, 600, Start, "first", 950);
         Assert.Throws<ArgumentException>(() => planner.Pay(id, Start, wallet, 600, Start, "first", 950));
-        Assert.Throws<ArgumentException>(() => planner.Pay(id, Start, wallet, 200, Day, "overpaid", 750));
+        Assert.Throws<ArgumentException>(() => planner.Pay(id, Start, wallet, 200, Day, "invalid-discount", 750, discount:751));
         Assert.Throws<InvalidOperationException>(() => planner.Pay(id, Start, wallet, 500, Day, "funds", 2_000));
         Assert.Equal(350, Assert.Single(planner.Due(profile, Day)).Remaining);
         ledger.Reverse(first, Day, "Returned payment");
-        Assert.Throws<ArgumentException>(() => planner.Pay(id, Start, wallet, 100, Day, "too-low", 500));
+        Assert.Throws<ArgumentException>(() => planner.Pay(id, Start, wallet, 100, Day, "too-low", 0));
         Assert.Equal(950, Assert.Single(planner.Due(profile, Day)).Remaining);
         Assert.Single(planner.Payments());
         planner.Pay(id, Start, wallet, 800, Day, "repaid", 800);
@@ -103,8 +103,10 @@ public sealed partial class LedgerTests
         var id = planner.Add(new(PlanType.Bill, "Electricity", profile, "LKR", new(Start, 800, Cycle.Monthly), []));
         var journal = planner.Pay(id, Start, wallet, 800, Day, "first");
         var settled = Assert.Single(planner.Cycles(Assert.Single(planner.All()), Start, planner.Payments()));
-        Assert.Throws<ArgumentException>(() => planner.ChangeBillTotal(settled, 799));
-        planner.ChangeBillTotal(settled, 950);
+        planner.ChangeBillTotal(settled, 799);
+        var reduced=planner.Cycles(Assert.Single(planner.All()),Start.AddMonths(1),planner.Payments()).ToArray();
+        Assert.Equal(new long[]{-1,799},reduced.Select(c=>c.Remaining));
+        planner.ChangeBillTotal(reduced[0], 950);
         Assert.Throws<InvalidOperationException>(() => planner.ChangeBillTotal(settled, 1_000));
         var cycles = planner.Cycles(Assert.Single(planner.All()), Start.AddMonths(1), planner.Payments());
         Assert.Equal(new long[] { 150, 800 }, cycles.Select(x => x.Remaining));
@@ -129,7 +131,8 @@ public sealed partial class LedgerTests
                 ALTER TABLE Plans DROP COLUMN Revision;
                 ALTER TABLE Plans DROP COLUMN Provider;
                 ALTER TABLE Plans DROP COLUMN Installments;
-                DELETE FROM PlanningSchema WHERE Version=2;
+                ALTER TABLE BillPayments DROP COLUMN Discount;
+                DELETE FROM PlanningSchema WHERE Version>=2;
                 """;
             sql.ExecuteNonQuery();
         }

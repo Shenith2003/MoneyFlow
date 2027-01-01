@@ -159,12 +159,30 @@ public sealed class BackupVault(string databasePath)
         if (tables.Overlaps(["PlanningSchema","Plans","PlanAccounts","BillPayments","BillAmounts","DebtContacts"]))
         {
             if (!tables.IsSupersetOf(["PlanningSchema","Plans","PlanAccounts","BillPayments"]) ||
-                Read("SELECT MAX(Version) FROM PlanningSchema;") is not long planVersion || planVersion is not (1 or 2))
+                Read("SELECT MAX(Version) FROM PlanningSchema;") is not long planVersion || planVersion is not (1 or 2 or 3) ||
+                Read("SELECT MIN(Version) FROM PlanningSchema;") is not 1L ||
+                Read("SELECT COUNT(*) FROM PlanningSchema;") is not long revisions || revisions != planVersion)
                 throw new InvalidDataException("This planning schema is incomplete or unsupported.");
+            if (Read("SELECT COUNT(*) FROM pragma_table_info('BillPayments') WHERE name IN ('JournalId','PlanId','Due');") is not 3L ||
+                (planVersion == 3) != (Read("SELECT 1 FROM pragma_table_info('BillPayments') WHERE name='Discount';") is 1L))
+                throw new InvalidDataException("The bill payment upgrade is incomplete.");
+            if (Read("""
+                SELECT 1 FROM BillPayments b
+                LEFT JOIN Plans p ON p.Id=b.PlanId
+                LEFT JOIN LedgerTransactions j ON j.Id=b.JournalId
+                LEFT JOIN Accounts a ON a.Id=j.AccountId
+                LEFT JOIN LedgerTransactions r ON r.OriginalId=j.Id AND r.Kind='Reversal'
+                WHERE p.Id IS NULL OR p.Type NOT IN ('Bill','Subscription') OR j.Id IS NULL
+                    OR j.Kind NOT IN ('Expense','CardPurchase') OR j.Amount<=0 OR a.Id IS NULL
+                    OR a.ProfileId<>p.ProfileId OR a.Currency<>p.Currency
+                    OR (j.Kind='CardPurchase' AND a.Kind<>'CreditCard') OR r.Date<j.Date
+                LIMIT 1
+                """) != null)
+                throw new InvalidDataException("A bill payment does not match its expense, profile or currency.");
             if (planVersion == 1 && (tables.Overlaps(["BillAmounts","DebtContacts"]) ||
                 Read("SELECT 1 FROM pragma_table_info('Plans') WHERE name IN ('Revision','Provider','Installments') LIMIT 1;") != null))
                 throw new InvalidDataException("The planning upgrade is incomplete.");
-            if (planVersion == 2)
+            if (planVersion >= 2)
             {
                 if (!tables.IsSupersetOf(["BillAmounts","DebtContacts","Contacts"]) ||
                     Read("SELECT COUNT(*) FROM pragma_table_info('Plans') WHERE name IN ('Revision','Provider','Installments');") is not 3L ||
@@ -192,6 +210,10 @@ public sealed class BackupVault(string databasePath)
                     WHERE a.PlanId IS NULL LIMIT 1
                     """) != null)
                     throw new InvalidDataException("A bill amount or payment link is missing or invalid.");
+                if (planVersion == 3 && !BillDiscountsValid(c, tx))
+                    throw new InvalidDataException("A bill discount exceeds its invoice amount or is invalid.");
+                if (planVersion == 3 && !BillPaymentsFit(c, tx))
+                    throw new InvalidDataException("The combined payments exceed the supported range.");
             }
         }
         if (tables.Overlaps(["JournalToolsSchema","ReceiptFiles","JournalReceipts","RemovedJournals","CategoryPaths"]))
@@ -245,6 +267,85 @@ public sealed class BackupVault(string databasePath)
             """) != null)
             throw new InvalidDataException("A cash count no longer matches its recorded request.");
         return (long)Read("SELECT COUNT(*) FROM LedgerTransactions;")!;
+    }
+
+    // Cap total actual payments per plan at each instant, so summing payments
+    // from multiple accounts and carrying credit always fits in minor units.
+    internal static bool BillPaymentsFit(SqliteConnection c, SqliteTransaction? tx,long? planId=null)
+    {
+        using var cmd=c.CreateCommand();
+        cmd.Transaction=tx;
+        cmd.CommandText="""
+            WITH payments AS (
+                SELECT b.PlanId,j.Amount,j.Date AS PaidAt,r.Date AS ReversedAt
+                FROM BillPayments b JOIN LedgerTransactions j ON j.Id=b.JournalId
+                LEFT JOIN LedgerTransactions r ON r.OriginalId=j.Id AND r.Kind='Reversal'
+                WHERE ($plan IS NULL OR b.PlanId=$plan) AND (r.Id IS NULL OR r.Date>j.Date)
+            )
+            SELECT PlanId,PaidAt AS Moment,Amount AS Delta FROM payments
+            UNION ALL
+            SELECT PlanId,ReversedAt,-Amount FROM payments WHERE ReversedAt IS NOT NULL
+            ORDER BY PlanId,Moment,Delta
+            """;
+        cmd.Parameters.AddWithValue("$plan",(object?)planId??DBNull.Value);
+        using var reader=cmd.ExecuteReader();
+        long plan=0;
+        decimal balance=0;
+        while(reader.Read())
+        {
+            if(reader.GetInt64(0)!=plan){plan=reader.GetInt64(0);balance=0;}
+            balance+=reader.GetInt64(2);
+            if(balance is <0 or >long.MaxValue)return false;
+        }
+        return true;
+    }
+
+    // The same test runs under the payment write lock and on a backup snapshot.
+    // Only discounts are capped by the gross invoice. Actual cash can create credit.
+    internal static bool BillDiscountsValid(SqliteConnection c, SqliteTransaction? tx,
+        long? planId = null, long? dueTicks = null)
+    {
+        using var command = c.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            WITH linked AS (
+                SELECT b.PlanId,b.Due,b.Discount,a.Amount,j.Date AS PaidAt,r.Date AS ReversedAt
+                FROM BillPayments b JOIN BillAmounts a ON a.PlanId=b.PlanId AND a.Due=b.Due
+                JOIN LedgerTransactions j ON j.Id=b.JournalId
+                LEFT JOIN LedgerTransactions r ON r.OriginalId=j.Id AND r.Kind='Reversal'
+                WHERE ($plan IS NULL OR b.PlanId=$plan) AND ($due IS NULL OR b.Due=$due)
+                    AND b.Discount IS NOT 0
+            )
+            SELECT PlanId,Due,Discount,Amount,PaidAt AS Moment,0 AS Removed,ReversedAt=PaidAt AS Voided FROM linked
+            UNION ALL
+            SELECT PlanId,Due,Discount,Amount,ReversedAt,1,0 FROM linked WHERE ReversedAt>PaidAt
+            ORDER BY PlanId,Due,Moment,Removed DESC
+            """;
+        command.Parameters.AddWithValue("$plan", (object?)planId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$due", (object?)dueTicks ?? DBNull.Value);
+        using var rows = command.ExecuteReader();
+        (long Plan, long Due)? invoice = null;
+        long total = 0;
+        while (rows.Read())
+        {
+            var key = (rows.GetInt64(0), rows.GetInt64(1));
+            if (invoice != key) { invoice = key; total = 0; }
+            if (rows.GetValue(2) is not long discount || discount < 0 || discount > rows.GetInt64(3)) return false;
+            // Same-tick voids never contribute. Other reversals free their discount
+            // before new payments at that instant. Test capacity before adding.
+            if (!rows.IsDBNull(6) && rows.GetBoolean(6)) continue;
+            if (rows.GetBoolean(5))
+            {
+                if (discount > total) return false;
+                total -= discount;
+            }
+            else
+            {
+                if (discount > rows.GetInt64(3) - total) return false;
+                total += discount;
+            }
+        }
+        return true;
     }
 
     // Check historical requests against their original linked postings, even
