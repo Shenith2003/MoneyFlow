@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.Sqlite;
 using MoneyFlow.Domain;
 
@@ -30,22 +31,14 @@ public sealed partial class Ledger : ILedger
                 throw new InvalidDataException("This is not a MoneyFlow database.");
             if (version < 1)
             {
-                using var stream = typeof(Ledger).Assembly.GetManifestResourceStream(
-                    "MoneyFlow.Infrastructure.Migrations.001Ledger.sql")
-                    ?? throw new InvalidDataException("The ledger migration is missing.");
-                using var reader = new StreamReader(stream);
-                Run(db, tx, reader.ReadToEnd());
-                Run(db, tx, $"PRAGMA application_id={ApplicationId}; PRAGMA user_version=1;");
+                ApplyMigration(db,tx,"001Ledger.sql");
+                Run(db, tx, "PRAGMA application_id=0x4d464c57; PRAGMA user_version=1;");
             }
             if (Scalar(db, tx, "SELECT 1 FROM LedgerTransactions WHERE Posted=0 LIMIT 1") != 0)
                 throw new InvalidDataException("Unfinished ledger entries detected. Restore a verified backup.");
             if (version < 2)
             {
-                using var stream = typeof(Ledger).Assembly.GetManifestResourceStream(
-                    "MoneyFlow.Infrastructure.Migrations.002Profiles.sql")
-                    ?? throw new InvalidDataException("The profile migration is missing.");
-                using var reader = new StreamReader(stream);
-                Run(db, tx, reader.ReadToEnd());
+                ApplyMigration(db,tx,"002Profiles.sql");
                 Run(db, tx, "PRAGMA user_version=2;");
             }
             InitializePlans(db, tx);
@@ -75,11 +68,30 @@ public sealed partial class Ledger : ILedger
         }
     }
 
-    private static SqliteCommand Sql(SqliteConnection db, SqliteTransaction? tx, string sql, params object?[] args)
+    private static void ApplyMigration(SqliteConnection db, SqliteTransaction tx, [ConstantExpected] string file)
+    {
+        if(file is not ("001Ledger.sql" or "002Profiles.sql" or "003JournalTools.sql"))
+            throw new InvalidDataException("Unknown ledger migration.");
+        using var source=typeof(Ledger).Assembly.GetManifestResourceStream("MoneyFlow.Infrastructure.Migrations."+file)
+            ?? throw new InvalidDataException("Missing ledger migration.");
+        using var reader=new StreamReader(source);
+        using var command=db.CreateCommand();
+        command.Transaction=tx;
+        // Only embedded, allowlisted resources are accepted. Never read SQL from disk.
+#pragma warning disable CA2100
+        command.CommandText=reader.ReadToEnd();
+#pragma warning restore CA2100
+        command.ExecuteNonQuery();
+    }
+
+    private static SqliteCommand Sql(SqliteConnection db, SqliteTransaction? tx, [ConstantExpected] string sql, params object?[] args)
     {
         var command = db.CreateCommand();
         command.Transaction = tx;
+        // CA1857 enforces compile-time SQL at each call site. User values are bound below.
+#pragma warning disable CA2100
         command.CommandText = sql;
+#pragma warning restore CA2100
         for (var i = 0; i < args.Length; i++)
             command.Parameters.AddWithValue($"@p{i}", args[i] switch
             {
@@ -93,20 +105,20 @@ public sealed partial class Ledger : ILedger
         return command;
     }
 
-    private static void Run(SqliteConnection db, SqliteTransaction? tx, string sql, params object?[] args)
+    private static void Run(SqliteConnection db, SqliteTransaction? tx, [ConstantExpected] string sql, params object?[] args)
     {
         using var command = Sql(db, tx, sql, args);
         command.ExecuteNonQuery();
     }
 
-    private static long Scalar(SqliteConnection db, SqliteTransaction? tx, string sql, params object?[] args)
+    private static long Scalar(SqliteConnection db, SqliteTransaction? tx, [ConstantExpected] string sql, params object?[] args)
     {
         using var command = Sql(db, tx, sql, args);
         var value = command.ExecuteScalar();
         return value is null or DBNull ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
-    private static List<T> Query<T>(SqliteConnection db, SqliteTransaction? tx, string sql,
+    private static List<T> Query<T>(SqliteConnection db, SqliteTransaction? tx, [ConstantExpected] string sql,
         Func<SqliteDataReader, T> map, params object?[] args)
     {
         using var command = Sql(db, tx, sql, args);

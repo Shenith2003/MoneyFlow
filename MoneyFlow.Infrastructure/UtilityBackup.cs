@@ -115,10 +115,13 @@ public sealed class BackupVault(string databasePath)
 
     internal static long Validate(SqliteConnection c)
     {
-        object? Read(string query)
+        object? Read([System.Diagnostics.CodeAnalysis.ConstantExpected] string query)
         {
             using var command = c.CreateCommand();
+            // CA1857 enforces literal validation queries. No archive text enters SQL.
+#pragma warning disable CA2100
             command.CommandText = query;
+#pragma warning restore CA2100
             return command.ExecuteScalar();
         }
         var version = Read("PRAGMA user_version;");

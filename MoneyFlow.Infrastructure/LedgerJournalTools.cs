@@ -17,10 +17,7 @@ public sealed partial class Ledger
 {
     private static void InitializeJournalTools(SqliteConnection db, SqliteTransaction tx)
     {
-        using var stream=typeof(Ledger).Assembly.GetManifestResourceStream("MoneyFlow.Infrastructure.Migrations.003JournalTools.sql")
-            ??throw new InvalidDataException("Missing journal tools migration.");
-        using var reader=new StreamReader(stream);
-        Run(db,tx,reader.ReadToEnd());
+        ApplyMigration(db,tx,"003JournalTools.sql");
         Require(Scalar(db,tx,"SELECT MAX(Version) FROM JournalToolsSchema")==1,"This journal needs a newer version of MoneyFlow.");
     }
 

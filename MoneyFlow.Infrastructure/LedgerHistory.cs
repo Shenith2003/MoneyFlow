@@ -29,17 +29,19 @@ public sealed partial class Ledger
     {
         // Status is relative to the last instant in the requested period. A later
         // reversal must not retroactively mark an earlier statement as reversed.
-        var filter = id.HasValue ? "j.Id=@p2 AND" : "";
-        using var command = Sql(db, tx, $"""
+        const string selection = """
             SELECT j.Id,j.Data,
                 EXISTS(SELECT 1 FROM LedgerTransactions r WHERE r.Kind='Reversal'
                     AND r.OriginalId=CASE WHEN j.Kind='Completion' THEN j.OriginalId ELSE j.Id END AND r.Date<=@p1),
                 EXISTS(SELECT 1 FROM LedgerTransactions c WHERE c.Kind='Completion' AND c.OriginalId=j.Id AND c.Date<=@p1),
                 e.AccountId,e.Amount,e.Currency,e.Bucket,e.Category,e.ProfileId
             FROM LedgerTransactions j JOIN LedgerEntries e ON e.TransactionId=j.Id
-            WHERE {filter} j.Posted=1 AND j.Date BETWEEN @p0 AND @p1
-            ORDER BY j.Date DESC,j.Id DESC,e.Id
-            """, id.HasValue ? [from, to, id.Value] : [from, to]);
+            WHERE j.Posted=1 AND j.Date BETWEEN @p0 AND @p1
+            """;
+        const string order=" ORDER BY j.Date DESC,j.Id DESC,e.Id";
+        using var command = id.HasValue
+            ? Sql(db,tx,selection+" AND j.Id=@p2"+order,from,to,id.Value)
+            : Sql(db,tx,selection+order,from,to);
         using var r = command.ExecuteReader();
         var result = new List<Journal>();
         List<Entry>? entries = null;

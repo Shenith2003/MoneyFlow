@@ -1,12 +1,13 @@
 # Development status
 
-## 1.1.0 RC2 checks in progress
+## MoneyFlow 1.1.0 RC2 for Windows x64
 
 - Pinned the self-contained app host, .NET runtime, desktop runtime, SQLite provider and Windows data protection package to 10.0.16. NuGet audit failures and reported advisories now fail the build.
 - Added session configuration checks, refusal to overwrite stale settings and additional accounting acceptance checks. All 159 tests passed. Windows smoke submitted a draft and cash count, verified rendered statements and exercised two languages and non-US regional formats.
 - Restore validates account protection triggers, receipt ownership and the complete recorded cash count. Forty-eight focused recovery and ledger checks passed, including failed destinations and recovery into a separately keyed workspace.
 
-## MoneyFlow 1.1.0 RC1 for Windows x64
+- Added MSI setup and checks for repair, uninstall, file integrity and Start menu registration. Testing identified an incorrect Windows build check and a missing repair path. Both were corrected and the installer lifecycle passed on Windows 11.
+- All ten runtime and provider packages passed NuGet signature checks. After review of two CA2100 findings, the ledger and archive checks require constant query text and bind data separately. CA2100 is locally suppressed at the three reviewed command assignments. A nonconstant call failed compilation under CA1857. Only embedded, allowlisted migrations can supply scripts.
 
 The release candidate is ready for evaluation with isolated records. Production acceptance is pending. The program opens an empty workspace by default. Use `MoneyFlow.exe --demo` to try fictional records in a separate temporary folder.
 
@@ -22,7 +23,7 @@ The release candidate is ready for evaluation with isolated records. Production 
 
 ### Verification
 
-- The Release build finished without warnings or errors. All 135 tests passed with no skips, including a failed first-run setup followed by a clean retry. The automated suite covers financial invariants, import matching, posting retries, encrypted migration and restore, receipt integrity, localization, consent handling and idle timeouts. A separate interrupted-write fixture recovered all committed records. [Ledger measurements](docs/Ledger.md) cover 10,000 journals.
+- The Release build finished without warnings or errors. All 159 tests passed with no skips, including a failed first-run setup followed by a clean retry. The automated suite covers financial invariants, import matching, posting retries, encrypted migration and restore, receipt integrity, localization, consent handling and idle timeouts. A separate interrupted-write fixture recovered all committed records. [Ledger measurements](docs/Ledger.md) cover 10,000 journals.
 - Windows smoke runs on an isolated database rendered 17 pages and 22 reports in English and Sinhala, cancelled 16 dialogs and checked privacy during a pending register read. Tests include receipt recovery from a historical period, DPAPI settings integrity, direct multi-page PDF and local OCR of a generated English receipt. The published self-contained executable passed the same checks.
 - NuGet reported no known vulnerable direct or transitive packages from the configured source. The [distribution notices](THIRD_PARTY_NOTICES.md) identify shipped dependencies. Restore previously retained a stale provider and the app refused to open. The build now forces dependency resolution and requires a fresh smoke result.
 - Visual checks covered both themes, a narrow layout and selected forms. The sample two-page PDF was inspected for Sinhala text, page breaks and row coverage.

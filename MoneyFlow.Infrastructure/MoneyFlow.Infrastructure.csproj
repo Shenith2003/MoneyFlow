@@ -13,6 +13,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <AnalysisModeSecurity>All</AnalysisModeSecurity>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1857;CA2100</WarningsAsErrors>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
