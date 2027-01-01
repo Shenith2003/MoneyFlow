@@ -8,15 +8,18 @@ Select an opening date early enough to cover transactions you will import. A tra
 
 ## Money in motion
 
-- Use **Quick add** or **Ctrl+N** for direct access. **Ctrl+T** opens a transfer, **Ctrl+F** opens the transaction register, **Ctrl+H** masks displayed balances and **Ctrl+L** locks when configured. Privacy mode is a display aid. Transaction descriptions, dates, names and editable inputs can still be visible. Turn masking off and check every amount before confirming an entry.
+- Use **Quick add** or **Ctrl+N** for direct access. **Ctrl+T** opens a transfer, **Ctrl+F** opens the transaction register, **Ctrl+H** hides or shows the workspace and **Ctrl+L** locks when configured. Privacy mode covers displayed records and disables transaction shortcuts. Anyone at the keyboard can show the workspace again. Use the [app lock](WindowsHello.md) or lock Windows before leaving your computer.
 - Use **Money transfers** to move money you own. Select both accounts, the amount, time and any fee. Check both resulting balances. A fee has its own expense entry. A direct bank-to-container deposit represents physical cash already moved. Avoid recording an additional withdrawal for the same movement.
 - For a pending transfer, money leaves the source for an in-transit account. Open the original transaction and choose **Complete** on receipt. Reverse the original to unwind the entire movement. Switching currency shows totals in that currency only.
 - For foreign exchange, enter destination units per source unit. Add the actual proceeds if they differ from the rounded quote. A quote difference becomes an exchange gain or loss. MoneyFlow does not estimate currency rates.
 - Record a **Card purchase** against its credit card. Use **Card settlement** to pay it from cash or bank. Use **Owner capital** or **Owner withdrawal** for owner movements. Record loans and bill payments through their respective pages to maintain links to the plan.
 - For **Split**, enter both category amounts and funding amounts. Each list must add up to the same bill total. Include the selected primary account in the funding list. Blank unused rows are ignored.
-- Use the editable category and tag lists in Settings. A category may include a subcategory such as `Food / Groceries`. This is a single reporting label. Payees can be selected from your profile contact directory. Receipt paths are stored locally. Moving a receipt breaks the link.
+- Select a profile at the top, then open **Settings → Manage subcategories**. Enter a category and optional subcategory per row. Use them in the transaction form or type your own. A parent such as `Food` includes `Food / Groceries` in category filters and budgets. Changing the suggestions leaves historical entries intact.
+- Under **Notes, tags & receipt**, choose **Browse** for a local image, PDF, CSV or Excel workbook up to 16 MiB. Posted files are included in encrypted backups. Open the journal to attach more files. **Save a copy** creates an unencrypted copy using a new file name. Older external links remain text until you explicitly select a file.
 
 ## Review and correct
+
+Use **Remove** for eligible mistaken entries. Enter a reason. The original and its cancelling entry remain visible in the journal. **Transactions → Removed entries** lists recoverable items across dates for the active account, profile and currency filters. **Restore** revalidates the original date and later balances, then reposts the entry once with its receipts. Linked workflows, reconciliations and opening balances have separate rules.
 
 Use the profile and currency selectors at the top. The dashboard uses closing balances at the end of the selected period and period activity for income and expenses. The period choices run through today. Choose **Custom range** for historical dates. Selecting a chart segment opens its underlying transaction filter. The net flow card shows income less expenses. The cash flow report instead measures changes in liquid accounts and includes openings.
 

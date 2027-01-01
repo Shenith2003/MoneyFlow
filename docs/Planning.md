@@ -42,6 +42,8 @@ Use actual deposits to meet each period's amount. A period still in progress is 
 
 ## Calendar, reports and reminders
 
+Scheduled register entries repeat in the calendar from their saved anchor. A monthly entry on the 31st uses the last day of shorter months and returns to the 31st in longer months. Each occurrence requires review before it reaches the ledger.
+
 Choose a day to filter the agenda or select **All days** to return to the month. A filled dot means recorded activity. An open circle means a planned item. The calendar shows actual payments, reconciliations, open bill installments, loan installments, savings challenge dates and goal deadlines.
 
 In **Reports**, bills use due dates in the chosen period. Loans, budgets and goals show the balances or budget period at the report end. Budgets apply to the profile and category. An account filter on bills selects installments with a linked payment from that account. The amounts shown are for the whole installment. A goal filtered by a linked account still includes all of its linked balances.

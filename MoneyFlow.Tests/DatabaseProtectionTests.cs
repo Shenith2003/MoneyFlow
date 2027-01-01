@@ -75,6 +75,40 @@ public sealed class DatabaseProtectionTests(ITestOutputHelper output) : IDisposa
     }
 
     [Fact]
+    public void ColdStartRecoversAPartiallyFlushedEncryptedTransaction()
+    {
+        // Freeze an on-disk crash image after dirty pages have spilled, but
+        // before the commit marker. The writer is paused during both copies.
+        var ledger=new Ledger(Database);
+        var committed=Enumerable.Range(0,64).ToDictionary(i=>"field-"+i,i=>new string('A',6000)+i);
+        ledger.SetMany(committed);
+        var copy=Path.Combine(directory.FullName,"interrupted.db");
+        var before=File.ReadAllBytes(Database);
+        using(var connection=ledger.Open())
+        {
+            using var command=connection.CreateCommand();
+            command.CommandText="PRAGMA cache_size=5;PRAGMA cache_spill=ON";
+            command.ExecuteNonQuery();
+            using var transaction=connection.BeginTransaction();
+            command.Transaction=transaction;
+            command.CommandText="UPDATE UserSettings SET Value=replace(Value,'A','B') WHERE Key LIKE 'field-%'";
+            Assert.Equal(committed.Count,command.ExecuteNonQuery());
+            foreach(var suffix in new[]{"","-journal",".dpapi"})
+            {
+                using var source=File.Open(Database+suffix,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                using var target=File.Open(copy+suffix,FileMode.CreateNew,FileAccess.Write);
+                source.CopyTo(target);
+            }
+            Assert.False(before.AsSpan().SequenceEqual(File.ReadAllBytes(copy)));
+            Assert.True(new FileInfo(copy+"-journal").Length>4096);
+        }
+        var recovered=new Ledger(copy);
+        recovered.Verify();
+        foreach(var pair in committed)Assert.Equal(pair.Value,recovered.Get(pair.Key));
+        Assert.False(File.Exists(copy+"-journal"));
+    }
+
+    [Fact]
     public void CheckedMigrationConfirmsBackupAndRestoresAcrossIndependentKeys()
     {
         var store = Database;

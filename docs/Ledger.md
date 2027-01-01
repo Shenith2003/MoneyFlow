@@ -60,7 +60,7 @@ Allocations give a management view. The original profile retains transaction aut
 
 ## Schema and recovery
 
-[001Ledger.sql](../MoneyFlow.Infrastructure/Migrations/001Ledger.sql) is embedded in the infrastructure assembly. A new SQLite file receives application ID `0x4d464c57` and schema version 1 in the migration transaction. The planning service installs its separately versioned [plan schema](../MoneyFlow.Infrastructure/Plans.cs) in that same transaction. The application refuses unrelated databases, unfinished journals and newer schema versions. It does not automatically downgrade a file.
+[001Ledger.sql](../MoneyFlow.Infrastructure/Migrations/001Ledger.sql) is embedded in the infrastructure assembly. A new SQLite file receives application ID `0x4d464c57` and schema version 1 in the migration transaction. [002Profiles.sql](../MoneyFlow.Infrastructure/Migrations/002Profiles.sql) advances the main ledger to version 2. [003JournalTools.sql](../MoneyFlow.Infrastructure/Migrations/003JournalTools.sql) installs a separately versioned module for receipt files, categories and recovery. The planning service installs its separately versioned [plan schema](../MoneyFlow.Infrastructure/Plans.cs) in that same transaction. The application refuses unrelated databases, unfinished journals and newer schema versions. It does not automatically downgrade a file.
 
 | Tables | Content |
 | --- | --- |
@@ -78,7 +78,7 @@ Writers take an immediate SQLite transaction before inspecting state. The code c
 
 Backdated activity checks the balance timeline from the earliest affected time onward, including previously recorded later movements. An asset cannot become negative at any instant. A loan or payable cannot be repaid beyond its principal. A card can carry a positive credit after a refund. Movements at exactly the same tick within a batch are simultaneous for the balance check. Changing a balance by editing account metadata is impossible.
 
-SQLite uses its rollback journal with full synchronization. Keep the working file on reliable local storage. Never edit the file directly, copy it mid-write or delete recovery sidecars. The ledger integrity check runs SQLite integrity and foreign-key checks, verifies complete journals, effective dates, per-currency totals and denomination totals. It cannot detect every intentional alteration by a person with write access to the file. The working database and attachment paths are local and readable by the Windows user. See [Backup and recovery](Backup.md) for encrypted archives.
+SQLite uses its rollback journal with full synchronization. Keep the working file on reliable local storage. Never edit the file directly, copy it mid-write or delete recovery sidecars. The ledger integrity check runs SQLite integrity and foreign-key checks, verifies complete journals, effective dates, per-currency totals and denomination totals. It cannot detect every intentional alteration by a person with write access to the file. The working database and embedded receipts are encrypted under a key protected by the current Windows user profile. See [Backup and recovery](Backup.md) for encrypted archives.
 
 ## Reproducing the tests
 
@@ -88,14 +88,14 @@ From the solution directory, run the following PowerShell command with the .NET 
 dotnet test MoneyFlow.Tests -c Release --filter "FullyQualifiedName~LedgerTests" --logger "console;verbosity=detailed"
 ```
 
-The tests use disposable local database files. A Release run on the development Windows x64 machine with .NET 10.0.10 passed all 42 ledger cases. The high-volume test used 10,000 unique-key income and expense journals, 20,000 entries and a single account. One observed run produced these timings.
+The tests use disposable local database files. An isolated Windows x64 Release run on .NET 10.0.10 reopened an encrypted database with a partially flushed transaction and successfully recovered all 64 committed values. The high-volume test used 10,000 unique-key income and expense journals, 20,000 entries and a single account. One observed run produced these timings.
 
 | Operation | Elapsed |
 | --- | ---: |
-| Insert and validate the batch in one transaction | 2,261.3 ms |
-| Reopen database and materialize full history | 150.9 ms |
-| Read a 100-journal date interval | 2.3 ms |
-| Read account balances | 1.5 ms |
-| Run the integrity check | 111.8 ms |
+| Insert and validate the batch in one transaction | 2,374.7 ms |
+| Reopen database and materialize full history | 192.1 ms |
+| Read a 100-journal date interval | 3.6 ms |
+| Read account balances | 3.5 ms |
+| Run the integrity check | 147.8 ms |
 
-The resulting SQLite file occupied 8,212,480 bytes. These measurements describe one local test, excluding desktop rendering and file parsing. They are not performance guarantees. Full history reads allocate a journal and associated lines for every result. Prefer date-bounded queries for large registers.
+The resulting SQLite file occupied 8,339,456 bytes. These measurements describe one local test, excluding desktop rendering and file parsing. They are not performance guarantees. Full history reads allocate a journal and associated lines for every result. Prefer date-bounded queries for large registers.
