@@ -68,8 +68,8 @@ public partial class MainWindow
         }
         if(draft.Categories!=null)foreach(var c in draft.Categories)AddPart(c);else{AddPart();AddPart();}
         if(draft.Payments!=null)foreach(var p in draft.Payments)AddPayment(p);else AddPayment();
-        Append(splits,[Apart(Heading("Categories & amounts"),Btn("＋  Category",()=>AddPart())),charges,
-            Apart(Heading("Funding accounts & amounts"),Btn("＋  Payment",()=>AddPayment())),funding],8,0);
+        Append(splits,[Apart(Heading(Local("Categories & amounts")),Btn("＋  Category",()=>AddPart())),charges,
+            Apart(Heading(Local("Funding accounts & amounts")),Btn("＋  Payment",()=>AddPayment())),funding],8,0);
         var info=Txt("",13,Muted);
         bool paired=false;
         void Update()
@@ -96,7 +96,7 @@ public partial class MainWindow
             Pair(Field(Tr("Date","දිනය"),day),Field("Time • 24h",time)),Field(Tr("Description","විස්තරය"),desc),
             Pair(Field("Payer or payee",payee),Field("Status / save as",status)),extras);
         var key=Guid.NewGuid().ToString();
-        if(Dialog(correction==null?Tr("Record transaction","ගනුදෙනුව සටහන් කරන්න"):"Correct transaction #"+correction,form,()=>{
+        if(Dialog(correction==null?Tr("Record transaction","ගනුදෙනුව සටහන් කරන්න"):Tr("Correct transaction #","ගනුදෙනුව නිවැරදි කරන්න #")+correction,form,()=>{
             var k=kinds[kind.SelectedIndex];var a=Selected<Account>(account);
             var p=new Posting(k,a.Id,Amount(amount,false,k is Kind.Adjustment or Kind.Valuation),When(day,time,status.SelectedIndex>1),paired?Selected<Account>(other).Id:null,
                 Category:label(),Description:desc.Text,Reference:reference.Text,Notes:notes.Text,Party:payee.Text,Tags:tags.Text,
@@ -194,9 +194,15 @@ public partial class MainWindow
     void JournalDetail(Journal j,Dictionary<long,Account> all)
     {
         var p=j.Data;var list=Stack(Heading(PlanActivity(p.Kind)+"   ·   "+Stamp(p.Date)),Txt(string.Join("   ·   ",new[]{Local(p.Status),p.Description,p.Party,p.Notes,p.Reference,p.Method,p.Tags,p.Attachment}.Where(s=>s!="")),13,Muted));
+        var label=ProfileLabels();
         foreach(var line in j.Entries)
-            Append(list,[Apart(Txt((line.AccountId is long id?all[id].Name:line.Bucket)+"   "+line.Category),Txt(Money(line.Amount,line.Currency),14,line.Amount>0?Good:Ink))],8,0);
-        if(p.Kind==Kind.Exchange)Append(list,[Txt($"Exchange rate   {p.Rate}   ·   Rounding residual   {Rules.Exchange(p.Amount,p.Rate,p.Received).Rounding} minor units")],8,0);
+            Append(list,[Apart(Txt((line.AccountId is long id?label(all[id]):Local(line.Bucket))+"   "+line.Category),Txt(Money(line.Amount,line.Currency),14,line.Amount>0?Good:Ink))],8,0);
+        if(p.Kind==Kind.Exchange)
+        {
+            var residual=Rules.Exchange(p.Amount,p.Rate,p.Received).Rounding;
+            Append(list,[Txt(Tr($"Exchange rate   {p.Rate}   ·   Rounding residual   {residual} minor units",
+                $"විනිමය අනුපාතය   {p.Rate}   ·   වටකිරීමේ ඉතිරිය සුළු ඒකක {residual}"))],8,0);
+        }
         ShowAttachments(list,j.Id);
         var actions=Row(); Action? next=null;
         void Act(string title,Action action)=>Append(actions,[Btn(title,()=>{next=action;Host.Close();})],0,7);
@@ -208,7 +214,7 @@ public partial class MainWindow
             if(Ledger.CanRemove(p))Act(Tr("Remove","ඉවත් කරන්න"),()=>RemoveEntry(j.Id));
             Act("Reverse",()=>{
                 var reason=Box();var day=Day();
-                if(Dialog($"Reverse #{j.Id}",Stack(Field("Reason",reason),Field("Effective date",day)),()=>{
+                if(Dialog(Local("Reverse")+$" #{j.Id}",Stack(Field("Reason",reason),Field("Effective date",day)),()=>{
                     var date=day.SelectedDate??throw new ArgumentException("Select a date.");if(date>DateTime.Today)throw new ArgumentException("Choose today or earlier.");
                     Db.Reverse(j.Id,date==DateTime.Today?DateTime.Now:date.AddDays(1).AddTicks(-1),Required(reason,"a reason"));
                 },"Confirm reversal"))Refresh();
@@ -217,7 +223,7 @@ public partial class MainWindow
         if(p.Kind is not(Kind.Opening or Kind.Completion or Kind.Reversal or Kind.Refund))
             Act("Duplicate",()=>EditTransaction(p with{Date=DateTime.Now,Key=null,Plan="",Reference="",Attachment=""}));
         Append(list,[RuleLine(),actions],15,0);
-        Dialog($"Journal #{j.Id}",list,width:650);
+        Dialog(Local("Journal")+$" #{j.Id}",list,width:650);
         next?.Invoke();
     }
 }

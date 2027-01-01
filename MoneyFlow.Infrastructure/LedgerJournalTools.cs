@@ -25,11 +25,7 @@ public sealed partial class Ledger
     }
 
     public void SetMany(IReadOnlyDictionary<string,string> settings)=>Write((db,tx)=>{
-        foreach(var (key,value) in settings)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(key);
-            Run(db,tx,"INSERT INTO UserSettings(Key,Value) VALUES(@p0,@p1) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value",key,value);
-        }
+        foreach(var (key,value) in settings)SaveSetting(db,tx,key,value);
         return true;
     });
 

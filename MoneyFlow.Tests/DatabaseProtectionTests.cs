@@ -75,6 +75,36 @@ public sealed class DatabaseProtectionTests(ITestOutputHelper output) : IDisposa
     }
 
     [Fact]
+    public void OnboardingPersistsTogetherAndRefusesDuplicateSetup()
+    {
+        var ledger=new Ledger(Database);
+        using(var db=ledger.Open())
+        using(var command=db.CreateCommand())
+        {
+            command.CommandText="""
+                CREATE TRIGGER reject_language BEFORE INSERT ON UserSettings WHEN NEW.Key='language'
+                BEGIN SELECT RAISE(ABORT,'Interrupted setup'); END;
+                """;
+            command.ExecuteNonQuery();
+            Assert.Throws<SqliteException>(()=>ledger.CreateWorkspace("පවුල",false,"LKR","සිංහල"));
+            Assert.Empty(ledger.Profiles());
+            Assert.Equal("",ledger.Get("profile"));
+            Assert.Equal("",ledger.Get("currency"));
+            command.CommandText="DROP TRIGGER reject_language";
+            command.ExecuteNonQuery();
+        }
+        var id=ledger.CreateWorkspace("පවුල",false,"LKR","සිංහල");
+        var reopened=new Ledger(Database);
+        Assert.Equal("පවුල",Assert.Single(reopened.Profiles()).Name);
+        Assert.Equal(id.ToString(),reopened.Get("profile"));
+        Assert.Equal("සිංහල",reopened.Get("language"));
+        Assert.Equal("LKR",reopened.Get("currency"));
+        Assert.Throws<InvalidOperationException>(()=>reopened.CreateWorkspace("Second",true,"USD","English"));
+        Assert.Empty(reopened.Accounts());
+        Assert.Empty(reopened.History());
+    }
+
+    [Fact]
     public void ColdStartRecoversAPartiallyFlushedEncryptedTransaction()
     {
         // Freeze an on-disk crash image after dirty pages have spilled, but

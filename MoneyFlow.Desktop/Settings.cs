@@ -20,6 +20,8 @@ public partial class MainWindow
         var year=Pick(Enumerable.Range(1,12).Select(i=>i.ToString()),Db.Get("year","1"));
         var profile=Pick(new object[]{Tr("All profiles","සියලු පැතිකඩ")}.Concat(Db.Profiles()),Db.Profiles().FirstOrDefault(p=>p.Id.ToString()==Db.Get("profile")));
         var wallet=Pick(new object[]{Tr("Automatic","ස්වයංක්‍රීය")}.Concat(Accounts(true)),Accounts(true).FirstOrDefault(a=>a.Id.ToString()==Db.Get("wallet")));
+        var profiles=Db.Profiles();
+        var categoryOwner=Pick(profiles,profiles.FirstOrDefault(p=>p.Id==ProfileId));
         var categories=Box(Db.Get("categories."+ProfileId,Db.Get("categories",DefaultCategories)));var tags=Box(Db.Get("tags"));
         var notes=Box(Db.Get("notes",NotesDefault));var coins=Box(Db.Get("coins",CoinsDefault));var presets=Box(Db.Get("presets",PresetsDefault));
         var notify=Check(Tr("Windows reminders while open","යෙදුම විවෘතව ඇති විට දැනුම්දීම්"),Db.Get("notify","1")=="1");
@@ -50,7 +52,7 @@ public partial class MainWindow
                 Columns([1,1,1],Field("Currency",code),Field("Rupee prefix",format),Field("Fiscal start month",year)),
                 Columns([1,1,1],Field("Date format",dates),Field("Hour format",time),Field("Week starts",week)),
                 Pair(Field("Categories for current profile • comma separated",categories),Field("Tags • comma separated",tags)),
-                Row(Btn(Tr("Manage subcategories","උපකාණ්ඩ සංස්කරණය"),()=>ManageCategories(ProfileId??(profile.SelectedItem as Profile)?.Id??Db.Profiles().First().Id))))),
+                Apart(Field(Tr("Subcategory profile","උපකාණ්ඩ සඳහා පැතිකඩ"),categoryOwner),Btn(Tr("Manage subcategories","උපකාණ්ඩ සංස්කරණය"),()=>ManageCategories(Selected<Profile>(categoryOwner).Id))))),
             Card(Stack(Heading(Tr("Cash & savings","මුදල් සහ ඉතුරුම්")),Txt(Tr("Use spaces between values. Prefix a value with ! to disable it.","අගයන් අතර ඉඩ තබන්න. අක්‍රිය කිරීමට අගය ඉදිරියෙන් ! යොදන්න."),13,Muted),
                 Pair(Field("Banknotes",notes),Field("Coins",coins)),Field("Quick deposit amounts",presets))),
             Card(Stack(Heading(Tr("Notifications","දැනුම්දීම්")),notify,Pair(Field("Reconcile every (days)",review),Field("Backup reminder (days)",backup)))),

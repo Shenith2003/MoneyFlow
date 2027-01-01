@@ -21,8 +21,7 @@ public partial class MainWindow
         var name=Box(Tr("Personal","පුද්ගලික"));
         var type=Pick(new[]{Tr("Personal","පුද්ගලික"),Tr("Business","ව්‍යාපාර")});
         var next=Btn(Tr("Create profile   →","පැතිකඩ සාදන්න   →"),()=>{
-            var profile=Db.CreateProfile(Required(name,"a profile name"),type.SelectedIndex==1);
-            Db.Set("profile",profile.ToString()); Db.Set("currency",currency.Text); Db.Set("language",language.Text);
+            Db.CreateWorkspace(Required(name,"a profile name"),type.SelectedIndex==1,currency.Text,language.Text);
             vm.Load(); Go("Dashboard"); EditAccount();
         },true);
         var restore=Btn(Tr("Restore from backup","උපස්ථයෙන් ප්‍රතිසාධනය"),()=>Go("Backup"));

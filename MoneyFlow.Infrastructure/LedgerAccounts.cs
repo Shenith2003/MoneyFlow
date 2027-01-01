@@ -14,21 +14,35 @@ public sealed partial class Ledger
         Query(db, null, "SELECT Value FROM UserSettings WHERE Key=@p0", r => r.GetString(0), key)
             .SingleOrDefault() ?? fallback);
 
-    public void Set(string key, string value) => Write((db, tx) =>
+    public void Set(string key, string value) => SetMany(new Dictionary<string,string>{{key,value}});
+
+    private static void SaveSetting(SqliteConnection db,SqliteTransaction tx,string key,string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         Run(db, tx, """
             INSERT INTO UserSettings(Key,Value) VALUES(@p0,@p1)
             ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value
             """, key, value);
-        return true;
-    });
+    }
 
     public IReadOnlyList<Profile> Profiles() => Read(db =>
         Query(db, null, "SELECT Id, Name, Business FROM Profiles ORDER BY Id",
             r => new Profile(r.GetInt64(0), r.GetString(1), r.GetBoolean(2))));
 
-    public long CreateProfile(string name, bool business) => Write((db, tx) =>
+    public long CreateProfile(string name, bool business) => Write((db, tx) => InsertProfile(db,tx,name,business));
+
+    public long CreateWorkspace(string name,bool business,string currency,string language)=>Write((db,tx)=>{
+        Require(Scalar(db,tx,"SELECT COUNT(*) FROM Profiles")==0,"This workspace already has a profile.");
+        Require(currency.Length==3&&currency.All(char.IsAsciiLetterUpper),"Choose a three-letter currency.");
+        Require(language is "English" or "සිංහල","Choose a supported language.");
+        var id=InsertProfile(db,tx,name,business);
+        SaveSetting(db,tx,"profile",id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        SaveSetting(db,tx,"currency",currency);
+        SaveSetting(db,tx,"language",language);
+        return id;
+    });
+
+    private static long InsertProfile(SqliteConnection db,SqliteTransaction tx,string name,bool business)
     {
         Require(!string.IsNullOrWhiteSpace(name), "Enter a profile name.");
         Require(Scalar(db, tx, "SELECT Id FROM Profiles WHERE Name=@p0", name.Trim()) == 0,
@@ -37,7 +51,7 @@ public sealed partial class Ledger
             name.Trim(), business);
         Audit(db, tx, "Create", "Profile", id);
         return id;
-    });
+    }
 
     const string AccountFields = """
         SELECT a.Id,a.Name,a.Kind,a.ProfileId,a.Currency,a.Created,a.Restricted,a.Archived,a.Closed,
