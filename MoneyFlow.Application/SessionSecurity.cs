@@ -1,4 +1,60 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace MoneyFlow.Application;
+
+/// <summary>Decoded settings for one local Windows profile. Only the desktop
+/// layer reads or writes the protected file. Never log the plaintext values.</summary>
+public sealed record SecurityPreferences(
+    [property: JsonRequired] string Folder,
+    string AutoSecret = "",
+    [property: JsonRequired] int BackupDays = 0,
+    DateTime? LastAuto = null,
+    DateTime? LastManual = null,
+    [property: JsonRequired] byte[]? Verifier = null,
+    [property: JsonRequired] int IdleMinutes = 5,
+    bool AllowHello = false,
+    bool SinhalaPrompt = false)
+{
+    static readonly JsonSerializerOptions Format = new()
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+
+    // Legacy settings predate Hello, but always include an explicit verifier
+    // (null when unlocked). A missing field must never disable an existing lock.
+    public static SecurityPreferences Decode(ReadOnlySpan<byte> clear)
+    {
+        var value = JsonSerializer.Deserialize<SecurityPreferences>(clear, Format)
+            ?? throw new InvalidDataException("Missing local protection settings.");
+        return value.Validate();
+    }
+
+    public SecurityPreferences Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Folder) || !Path.IsPathFullyQualified(Folder) ||
+            Folder.Contains('\0') || Verifier is { Length: not 48 } ||
+            AllowHello && Verifier == null || !SessionTimeout.Minutes.Contains(IdleMinutes) ||
+            BackupDays is < 0 or > 30 || AutoSecret == null ||
+            BackupDays > 0 && (string.IsNullOrWhiteSpace(AutoSecret) || AutoSecret.Length < 12))
+            throw new InvalidDataException("Invalid local protection settings.");
+        return this;
+    }
+
+    public SecurityPreferences ChangeLock(bool confirmedCurrent, bool remove, byte[]? replacement, int minutes)
+    {
+        if (Verifier != null && !confirmedCurrent)
+            throw new InvalidOperationException("Confirm the current app credential.");
+        if (remove && (Verifier == null || replacement != null))
+            throw new InvalidOperationException("Choose either removal or a replacement credential.");
+        var next = remove ? null : replacement ?? Verifier ??
+            throw new InvalidOperationException("Set a password or PIN.");
+        return (this with { Verifier = next, IdleMinutes = minutes, AllowHello = !remove && AllowHello }).Validate();
+    }
+
+    public override string ToString() => nameof(SecurityPreferences);
+}
 
 public enum ConsentStatus
 {

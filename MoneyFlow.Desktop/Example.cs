@@ -40,6 +40,12 @@ public partial class MainWindow
     int dialogCount;
     void CaptureDialog(Window window)
     {
+        if (releaseForm is { } submit)
+        {
+            releaseForm = null;
+            window.ContentRendered += (_, _) => submit(window);
+            return;
+        }
         window.ContentRendered+=(_,_)=>{
             var panel=(FrameworkElement)window.Content;
             var bitmap=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,PixelFormats.Pbgra32);
@@ -108,11 +114,12 @@ public partial class MainWindow
             foreach(var name in ReportNames){report=name;Go("Reports");await pageReady;UpdateLayout();}
             ExerciseDialogs();
             await ExerciseHistoricalRecovery();
+            await ExerciseReleaseChecks();
             Go("Transactions");var pending=pageReady;
             vm.Private=true;Go("Dashboard");await pending;await Capture("Privacy");
             if(Body.Children.Count!=1||nav.Content!=null||headerHost.Child!=null)throw new Exception("Private view revealed financial details.");
             if(Money(1000).Contains("10"))throw new Exception("Privacy masking failed.");
-            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • privacy • dark and light");
+            File.WriteAllText(Path.Combine(root,"result.txt"),$"PASS • {Pages.Length} pages and {ReportNames.Length} reports in both English and Sinhala • multi-page PDF • startup protection • {dialogCount} dialog cancellation checks • {ocrStatus} • historical receipt recovery • bilingual draft and cash counter submissions • regional statements, savings reversals and currency exchange • privacy • dark and light");
             System.Windows.Application.Current.Shutdown(0);
         }
         catch(Exception ex){File.WriteAllText(Path.Combine(root,"result.txt"),ex.ToString());System.Windows.Application.Current.Shutdown(1);}

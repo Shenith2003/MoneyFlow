@@ -1,9 +1,88 @@
 using MoneyFlow.Application;
+using System.Text;
+using System.Text.Json;
 
 namespace MoneyFlow.Tests;
 
 public sealed class SessionSecurityTests
 {
+    static SecurityPreferences LocalSettings() => new(Path.GetTempPath());
+
+    [Fact]
+    public void LockChangesRequireConfirmationAndNeverPersistAnOrphanedHelloOptIn()
+    {
+        var initial = LocalSettings();
+        var first = new byte[48];
+        var next = Enumerable.Repeat((byte)1, 48).ToArray();
+        Assert.Throws<InvalidOperationException>(() => initial.ChangeLock(false, false, null, 5));
+        var enabled = initial.ChangeLock(false, false, first, 5);
+        Assert.False(enabled.AllowHello);
+        var enrolled = enabled with { AllowHello = true };
+        Assert.Throws<InvalidOperationException>(() => enrolled.ChangeLock(false, true, null, 1));
+        Assert.Throws<InvalidOperationException>(() => enrolled.ChangeLock(false, false, next, 1));
+        Assert.Throws<InvalidOperationException>(() => enrolled.ChangeLock(false, false, null, 1));
+        Assert.Throws<InvalidOperationException>(() => enrolled.ChangeLock(true, true, next, 1));
+        Assert.Throws<InvalidDataException>(() => enrolled.ChangeLock(true, false, [], 1));
+        Assert.Throws<InvalidDataException>(() => enrolled.ChangeLock(true, false, null, 0));
+        var timed = enrolled.ChangeLock(true, false, null, 10);
+        Assert.Same(first, timed.Verifier);
+        Assert.Equal(10, timed.IdleMinutes);
+        var changed = timed.ChangeLock(true, false, next, 10);
+        Assert.Same(next, changed.Verifier);
+        var removed = changed.ChangeLock(true, true, null, 10);
+        Assert.Null(removed.Verifier);
+        Assert.False(removed.AllowHello);
+        Assert.False(removed.ChangeLock(false, false, first, 10).AllowHello);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LegacyPreferencesKeepTheirLockAndNeverOptIntoHelloImplicitly(bool enabled)
+    {
+        byte[]? verifier = enabled ? new byte[48] : null;
+        var legacy = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Folder = Path.GetTempPath(), AutoSecret = "", BackupDays = 0, Verifier = verifier, IdleMinutes = 15
+        });
+        var decoded = SecurityPreferences.Decode(legacy);
+        Assert.Equal(verifier, decoded.Verifier);
+        Assert.False(decoded.AllowHello);
+        Assert.Equal(15, decoded.IdleMinutes);
+    }
+
+    [Theory]
+    [InlineData("\"IdleMinutes\":5")]
+    [InlineData("\"Verifier\":null")]
+    [InlineData("\"Verifier\":null,\"IdleMinutes\":5,\"Verifier\":null")]
+    [InlineData("\"Verifier\":null,\"IdleMinutes\":5,\"FutureLock\":true")]
+    public void AmbiguousProtectionFilesNeverDefaultToUnlocked(string fields)
+    {
+        string json = "{\"Folder\":" + JsonSerializer.Serialize(Path.GetTempPath()) +
+            ",\"BackupDays\":0," + fields + "}";
+        Assert.Throws<JsonException>(() => SecurityPreferences.Decode(Encoding.UTF8.GetBytes(json)));
+    }
+
+    [Fact]
+    public void ProtectionFilesValidateCredentialStructureAndBackupConfiguration()
+    {
+        var initial = LocalSettings();
+        foreach (var invalid in new[]
+        {
+            initial with { Verifier = new byte[47] }, initial with { Verifier = new byte[49] },
+            initial with { AllowHello = true }, initial with { Folder = "relative" },
+            initial with { BackupDays = -1 }, initial with { BackupDays = 1, AutoSecret = "" },
+            initial with { IdleMinutes = -1 }
+        })
+            Assert.Throws<InvalidDataException>(() => SecurityPreferences.Decode(JsonSerializer.SerializeToUtf8Bytes(invalid)));
+        var original = initial with { Verifier = new byte[48], AllowHello = true, SinhalaPrompt = true,
+            AutoSecret = "synthetic test field", BackupDays = 7 };
+        var decoded = SecurityPreferences.Decode(JsonSerializer.SerializeToUtf8Bytes(original));
+        Assert.True(decoded.AllowHello && decoded.SinhalaPrompt);
+        Assert.DoesNotContain(original.AutoSecret, decoded.ToString());
+        Assert.Equal(original.AutoSecret, decoded.ChangeLock(true, true, null, 5).AutoSecret);
+    }
+
     private sealed class Adapter : IWindowsConsent
     {
         public Func<Task<ConsentStatus>> Available { get; init; } = () => Task.FromResult(ConsentStatus.Available);

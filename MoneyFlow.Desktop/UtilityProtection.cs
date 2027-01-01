@@ -14,10 +14,8 @@ namespace MoneyFlow.Desktop;
 
 public partial class MainWindow
 {
-    sealed record SecurityPreferences(string Folder, string AutoSecret = "", int BackupDays = 0,
-        DateTime? LastAuto = null, DateTime? LastManual = null, byte[]? Verifier = null, int IdleMinutes = 5,
-        bool AllowHello = false, bool SinhalaPrompt = false);
     SecurityPreferences preferences = null!;
+    byte[] preferencesState = [];
     string preferencesFile = "";
     BackupVault vault = null!;
     bool HasLock => preferences?.Verifier != null;
@@ -50,13 +48,7 @@ public partial class MainWindow
             var clear=ProtectedData.Unprotect(encrypted,null,DataProtectionScope.CurrentUser);
             try
             {
-                var data=JsonSerializer.Deserialize<SecurityPreferences>(clear);
-                if(data==null || string.IsNullOrWhiteSpace(data.Folder) || !Path.IsPathFullyQualified(data.Folder) ||
-                    data.Verifier is {Length:not 48} || data.AllowHello && data.Verifier==null ||
-                    !SessionTimeout.Minutes.Contains(data.IdleMinutes) || data.BackupDays is <0 or >30 ||
-                    data.BackupDays>0 && string.IsNullOrWhiteSpace(data.AutoSecret))
-                    throw new InvalidDataException("Invalid local protection settings.");
-                return (data,encrypted);
+                return (SecurityPreferences.Decode(clear),encrypted);
             }
             finally { CryptographicOperations.ZeroMemory(clear); }
         }
@@ -112,7 +104,7 @@ public partial class MainWindow
             // even when the user has chosen to leave the app lock disabled.
             if(File.Exists(databasePath+".dpapi") || File.Exists(databasePath) && !DatabaseProtection.RequiresMigration(databasePath))
                 throw new InvalidDataException("Missing local security.dat file. Preserve the original data folder and restore the matching file or use a verified backup in a fresh Windows profile.");
-            WriteSecurity(file,settings,replace:false);
+            WriteSecurity(file,settings,contents);
         }
         return StartupTicket.Request(file);
     }
@@ -126,6 +118,7 @@ public partial class MainWindow
         if(ticket!=null && !ticket.Take(preferencesFile,contents))
             throw new InvalidDataException("Local lock settings changed during startup. Close MoneyFlow and try again.");
         preferences=data;
+        preferencesState=contents;
         if(HasLock && (ticket==null || ticket.Expired(data.IdleMinutes)) && !PromptUnlock()) return false;
         if(smoke && demo) CheckProtectionInSample(databasePath);
         session.Reset(Environment.TickCount64);
@@ -140,9 +133,9 @@ public partial class MainWindow
         return true;
     }
 
-    static void WriteSecurity(string file,SecurityPreferences changed,bool replace)
+    static byte[] WriteSecurity(string file,SecurityPreferences changed,byte[] previous)
     {
-        var clear = JsonSerializer.SerializeToUtf8Bytes(changed);
+        var clear = JsonSerializer.SerializeToUtf8Bytes(changed.Validate());
         try
         {
             var encrypted = ProtectedData.Protect(clear, null, DataProtectionScope.CurrentUser);
@@ -154,7 +147,12 @@ public partial class MainWindow
                     stream.Write(encrypted);
                     stream.Flush(true);
                 }
-                File.Move(tmp,file,replace);
+                // Never silently replace settings that disappeared, became
+                // unreadable or were restored externally during this session.
+                if(previous.Length>0 && !CryptographicOperations.FixedTimeEquals(previous,LoadSecurity(file).File))
+                    throw new InvalidDataException("Local lock settings changed. Keep the data folder intact and restart MoneyFlow.");
+                File.Move(tmp,file,previous.Length>0);
+                return encrypted;
             }
             finally { File.Delete(tmp); }
         }
@@ -164,7 +162,7 @@ public partial class MainWindow
     void SavePreferences(SecurityPreferences changed)
     {
         changed=changed with{SinhalaPrompt=Sinhala};
-        WriteSecurity(preferencesFile,changed,replace:true);
+        preferencesState=WriteSecurity(preferencesFile,changed,preferencesState);
         preferences=changed;
     }
 
@@ -184,8 +182,10 @@ public partial class MainWindow
                 throw new InvalidDataException("Invalid startup ticket behavior.");
             var other=VerifyStartupLock(testDb)!;
             var verifier=RandomNumberGenerator.GetBytes(48);
-            WriteSecurity(file,initial with{Verifier=verifier,AllowHello=true},replace:true);
+            WriteSecurity(file,initial with{Verifier=verifier,AllowHello=true},contents);
             var (changed,protectedState)=LoadSecurity(file);
+            try{WriteSecurity(file,initial,contents);throw new InvalidOperationException("Stale settings overwrote a lock.");}
+            catch(InvalidDataException){ }
             try{other.EnsureCurrent();throw new InvalidOperationException("An altered startup ticket was accepted.");}
             catch(InvalidDataException){ }
             if(!changed.AllowHello || !CryptographicOperations.FixedTimeEquals(changed.Verifier!,verifier) ||
@@ -231,7 +231,7 @@ public partial class MainWindow
         }
         if (busy || restoring) return;
         var p = preferences;
-        if (autoRunning || p.BackupDays <= 0 || DateTime.Now < nextCheck || p.LastAuto?.AddDays(p.BackupDays) > DateTime.Now) return;
+        if (autoRunning || p.BackupDays <= 0 || DateTime.Now < nextCheck || p.LastAuto > DateTime.Now.AddDays(-p.BackupDays)) return;
         nextCheck = DateTime.Now.AddMinutes(15);
         autoRunning = true;
         try
@@ -249,7 +249,14 @@ public partial class MainWindow
         finally { autoRunning = false; }
     }
 
-    PasswordBox SecretBox() => new() { MinHeight = 38, Padding = new Thickness(8), MaxLength = 512 };
+    readonly HashSet<PasswordBox> visibleSecrets = [];
+    PasswordBox SecretBox()
+    {
+        var box=new PasswordBox { MinHeight = 38, Padding = new Thickness(8), MaxLength = 512 };
+        box.Loaded+=(_,_)=>visibleSecrets.Add(box);
+        box.Unloaded+=(_,_)=>visibleSecrets.Remove(box);
+        return box;
+    }
 
     bool PromptUnlock() =>
         preferences.Verifier is {Length:48} verifier &&
@@ -261,6 +268,9 @@ public partial class MainWindow
         locked=true;
         try
         {
+            // A different unlock method can resume the same modal dialog.
+            // Never leave a pre-filled current password available for reuse.
+            foreach(var input in visibleSecrets.ToArray()) input.Clear();
             var windows=System.Windows.Application.Current.Windows.OfType<Window>()
                 .Where(w=>w.IsVisible).Select(w=>(Window:w,w.Opacity)).ToArray();
             // Keep dialogs alive without revealing their content in the larger window.
@@ -347,17 +357,24 @@ public partial class MainWindow
         Append(fields, [Field(Tr("New password or PIN","නව මුරපදය හෝ PIN"), next), Field(Tr("Repeat","නැවත ඇතුළු කරන්න"), repeat),
             Field(Tr("Minutes before idle lock","අගුලු දැමීමට පෙර මිනිත්තු"), time)], 10, 0);
         if (HasLock) Append(fields, [disable], 10, 0);
-        if (Dialog(Tr("App lock", "යෙදුම් අගුල"), fields, () =>
+        try
         {
-            if (HasLock && !AppCredential.Verify(current.Password, preferences.Verifier!))
-                throw new ArgumentException(Tr("Incorrect current password or PIN.","වත්මන් මුරපදය හෝ PIN අංකය වැරදියි."));
-            if (next.Password != repeat.Password) throw new ArgumentException(Tr("The new credentials differ.","නව මුරපද ගැළපෙන්නේ නැත."));
-            var verifier = disable.IsChecked == true ? null : next.Password == "" && HasLock ? preferences.Verifier : AppCredential.Create(next.Password);
-            SavePreferences(preferences with { Verifier = verifier, IdleMinutes = (int)time.SelectedItem,
-                AllowHello=verifier!=null && preferences.AllowHello });
-            session.Reset(Environment.TickCount64);
-        })) Refresh();
-        current.Clear();next.Clear();repeat.Clear();
+            if (Dialog(Tr("App lock", "යෙදුම් අගුල"), fields, () =>
+            {
+                bool confirmed = HasLock && AppCredential.Verify(current.Password, preferences.Verifier!);
+                current.Clear();
+                if (HasLock && !confirmed)
+                    throw new ArgumentException(Tr("Incorrect current password or PIN.","වත්මන් මුරපදය හෝ PIN අංකය වැරදියි."));
+                bool remove = disable.IsChecked == true;
+                if (next.Password != repeat.Password) throw new ArgumentException(Tr("The new credentials differ.","නව මුරපද ගැළපෙන්නේ නැත."));
+                if (remove && next.Password.Length != 0)
+                    throw new ArgumentException(Tr("Clear both new fields to remove the app lock.","අගුල ඉවත් කිරීමට නව මුරපද කොටස් දෙකම හිස් කරන්න."));
+                var replacement = next.Password.Length == 0 && HasLock ? null : AppCredential.Create(next.Password);
+                SavePreferences(preferences.ChangeLock(confirmed,remove,replacement,(int)time.SelectedItem));
+                session.Reset(Environment.TickCount64);
+            })) Refresh();
+        }
+        finally { current.Clear();next.Clear();repeat.Clear(); }
     }
 
     T UtilityWork<T>(string label, Func<T> work)

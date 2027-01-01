@@ -1,0 +1,161 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using MoneyFlow.Application;
+using MoneyFlow.Domain;
+
+namespace MoneyFlow.Desktop;
+
+public partial class MainWindow
+{
+    // The smoke process owns a fresh, disposable ledger. No handler is attached
+    // to normal dialogs. These two submissions never require external confirmation.
+    Action<Window>? releaseForm;
+
+    static IEnumerable<T> CheckControls<T>(DependencyObject parent) where T : FrameworkElement
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        {
+            if (child is T match) yield return match;
+            foreach (var nested in CheckControls<T>(child)) yield return nested;
+        }
+    }
+
+    void SubmitSampleForm(Action open, Action<Window> fill, string submit)
+    {
+        if (!smoke || !demo || releaseForm != null) throw new InvalidOperationException("Expected an isolated smoke form.");
+        Exception? failure = null;
+        bool submitted = false;
+        releaseForm = window =>
+        {
+            try
+            {
+                fill(window);
+                var save = CheckControls<Button>(window).Single(b => Equals(b.Content, Local(submit)));
+                save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, save));
+                submitted = window.DialogResult == true;
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { if (window.IsVisible) window.DialogResult = false; }
+        };
+        try { open(); }
+        finally { releaseForm = null; }
+        if (!submitted) throw new InvalidOperationException($"Sample form did not save ({submit}).", failure);
+    }
+
+    void CheckSampleForms(long wallet, DateTime when)
+    {
+        long counted = 0;
+        List<CountItem> breakdown = [];
+        SubmitSampleForm(() => Counter((amount, rows) => { counted = amount; breakdown = rows; }), window =>
+        {
+            var quantities = CheckControls<TextBox>(window).ToList();
+            quantities.First().Text = "2"; // Two 5,000-rupee notes
+            quantities.Last().Text = "3";  // Three 1-rupee coins
+        }, "Use count");
+        if (counted != 1_000_300 || breakdown.Count != 2 || !breakdown.Last().Coin)
+            throw new InvalidOperationException("Cash counter did not preserve the notes and coins.");
+
+        var prior = Db.History().Count;
+        SubmitSampleForm(() => EntryForm(new(Kind.Expense, wallet, 0, when, Category: "Food / Lunch")), window =>
+        {
+            T FieldByName<T>(string key) where T : FrameworkElement => CheckControls<T>(window)
+                .Single(control => AutomationProperties.GetName(control) == Local(key));
+            FieldByName<TextBox>("Amount").Text = "123.45";
+            FieldByName<TextBox>("Description").Text = "Lunch · දිවා ආහාරය";
+            var status = FieldByName<ComboBox>("Status / save as");
+            status.SelectedItem = "Draft";
+            if (status.SelectedIndex != 2 || !Equals(status.SelectedItem, "Draft"))
+                throw new InvalidOperationException("Draft status is unavailable.");
+        }, "Review / save");
+        var saved = Db.Library().Single(s => s.Data.AccountId == wallet);
+        if (saved.Frequency != "Draft" || saved.Data.Kind != Kind.Expense || saved.Data.Date != when ||
+            saved.Data.Category != "Food / Lunch" || saved.Data.Description != "Lunch · දිවා ආහාරය" ||
+            saved.Data.Amount != 12_345 || Db.History().Count != prior)
+            throw new InvalidOperationException("Saving a draft changed its values or posted prematurely.");
+        Db.PostScheduled(saved, saved.Data);
+        if (Db.Library().Any(s => s.Id == saved.Id)) throw new InvalidOperationException("Posted draft was retained.");
+    }
+
+    async Task CheckStatement(long account, string currency, params (long Change, long Balance)[] expected)
+    {
+        vm.Page = "Reports";
+        vm.Currency = currency;
+        vm.AccountId = account;
+        report = "Account statement";
+        Refresh();
+        await pageReady;
+        var rows = CheckControls<Grid>(Body)
+            .Select(grid => grid.Children.OfType<TextBlock>().Select(cell => cell.Text).ToArray())
+            .Where(cells => cells.Length == 5).ToList();
+        string[] headings = ["When", "Account", "Journal", "Change", "Balance"];
+        if (rows.Count != expected.Length + 1 || !rows[0].SequenceEqual(headings.Select(Local)))
+            throw new InvalidOperationException($"Unexpected {currency} statement headings or row count ({rows.Count}).");
+        var name = Db.Accounts().Single(a => a.Id == account).Name;
+        for (int i = 0; i < expected.Length; i++)
+        {
+            var (change, balance) = expected[i];
+            var row = rows[i + 1];
+            if (row[1] != name || row[3] != Money(change) || row[4] != Money(balance))
+                throw new InvalidOperationException($"Unexpected {currency} statement change or balance on row {i + 1}.");
+        }
+    }
+
+    async Task ExerciseReleaseChecks()
+    {
+        if (!smoke || !demo) throw new InvalidOperationException("Sample workflows require a temporary workspace.");
+        var culture = CultureInfo.CurrentCulture;
+        var uiCulture = CultureInfo.CurrentUICulture;
+        var previousReport = report;
+        try
+        {
+            foreach (bool sinhala in new[] { false, true })
+            {
+                CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture =
+                    CultureInfo.GetCultureInfo(sinhala ? "fr-FR" : "de-DE");
+                vm.Sinhala = sinhala;
+                vm.Currency = "LKR";
+                vm.AccountId = null;
+                var owner = Db.CreateProfile(sinhala ? "පරීක්ෂණය" : "Release check", false);
+                vm.ProfileId = owner;
+                var day = new DateTime(2025, 2, 3);
+                vm.From = day;
+                vm.To = Finance.End(day);
+                vm.SetPeriod("Custom range");
+                var opening = day.AddDays(-1);
+                var wallet = Db.CreateAccount(new("Main wallet", AccountKind.Wallet, owner, Created: opening), 500_000);
+                var jar = Db.CreateAccount(new("Savings jar", AccountKind.PiggyBank, owner, Created: opening));
+                var usd = Db.CreateAccount(new("USD account", AccountKind.ForeignCurrency, owner, "USD", Created: opening));
+                Db.Post(new(Kind.Income, wallet, 200_000, day, Category: "Salary"));
+                Go("Accounts");
+                CheckSampleForms(wallet, day.AddHours(1));
+                var deposit = Db.Post(new(Kind.SavingsDeposit, wallet, 50_000, day.AddHours(2), jar, Fee: 250));
+                var withdrawal = Db.Post(new(Kind.SavingsWithdrawal, jar, 10_000, day.AddHours(3), wallet));
+                Db.Reverse(withdrawal, day.AddHours(4), "Duplicate withdrawal");
+                Db.Reverse(deposit, day.AddHours(5), "Duplicate deposit");
+                Db.Post(new(Kind.Exchange, wallet, 30_000, day.AddHours(6), usd, Fee: 100, Rate: 0.0035m, Received: 103));
+
+                var totals = vm.Summary();
+                if (totals.Income != 200_000 || totals.Expenses != 12_445 || totals.Net != 657_555 ||
+                    Money(totals.Net) != (sinhala ? "රු. 6,575.55" : "Rs. 6,575.55"))
+                    throw new InvalidOperationException("Regional settings changed the Sri Lankan rupee totals.");
+                await CheckStatement(wallet, "LKR", (-30_100, 657_555), (50_250, 687_655), (-10_000, 637_405),
+                    (10_000, 647_405), (-50_250, 637_405), (-12_345, 687_655), (200_000, 700_000));
+                await CheckStatement(jar, "LKR", (-50_000, 0), (10_000, 50_000), (-10_000, 40_000), (50_000, 50_000));
+                await CheckStatement(usd, "USD", (103, 103));
+                var foreign = vm.Summary();
+                if (foreign.Income != 0 || foreign.Expenses != 2 || foreign.Net != 103)
+                    throw new InvalidOperationException("The USD exchange loss was not isolated.");
+            }
+            Db.Verify();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = uiCulture;
+            report = previousReport;
+            vm.Load();
+        }
+    }
+}
