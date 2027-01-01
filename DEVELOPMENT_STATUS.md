@@ -1,5 +1,9 @@
 # Development status
 
+## 1.1.0 RC2 checks in progress
+
+- Restore validates account protection triggers, receipt ownership and the complete recorded cash count. Forty-eight focused recovery and ledger checks passed, including failed destinations and recovery into a separately keyed workspace.
+
 ## MoneyFlow 1.1.0 RC1 for Windows x64
 
 The release candidate is ready for evaluation with isolated records. Production acceptance is pending. The program opens an empty workspace by default. Use `MoneyFlow.exe --demo` to try fictional records in a separate temporary folder.

@@ -142,7 +142,7 @@ public sealed class BackupVault(string databasePath)
         var triggers = Objects("trigger");
         if (!tables.IsSupersetOf(["Accounts","Profiles","CashCounts","CashCountItems","AuditLogs",
                 "LedgerTransactions","LedgerEntries","SavingsContainers","Corrections","ExchangeRates","CountTransfers","UserSettings"]) ||
-            !triggers.IsSupersetOf(["BeginUnposted","NoJournalUpdate","NoJournalDelete","NewEntry",
+            !triggers.IsSupersetOf(["AccountIdentity","AccountOpening","BeginUnposted","NoJournalUpdate","NoJournalDelete","NewEntry",
                 "NoEntryUpdate","NoEntryDelete","CheckBalance","NoAuditUpdate","NoAuditDelete"]) ||
             version is 2L && !tables.IsSupersetOf(["AllocationChanges","AccountShares","Contacts"]))
             throw new InvalidDataException("The ledger schema is incomplete.");
@@ -159,6 +159,8 @@ public sealed class BackupVault(string databasePath)
                 !triggers.IsSupersetOf(["ReceiptFrozen","ReceiptPermanent"]) ||
                 Read("SELECT MAX(Version) FROM JournalToolsSchema;") is not 1L)
                 throw new InvalidDataException("This journal schema is incomplete or unsupported.");
+            if (Read("SELECT 1 FROM ReceiptFiles WHERE Id NOT IN (SELECT FileId FROM JournalReceipts) LIMIT 1;") != null)
+                throw new InvalidDataException("A stored receipt is missing its journal link.");
             using var command = c.CreateCommand();
             command.CommandText = "SELECT Content,Digest FROM ReceiptFiles";
             using var reader = command.ExecuteReader();
@@ -168,9 +170,30 @@ public sealed class BackupVault(string databasePath)
         }
         if (Read("SELECT 1 FROM LedgerTransactions t WHERE t.Posted<>1 OR NOT EXISTS (SELECT 1 FROM LedgerEntries e WHERE e.TransactionId=t.Id) LIMIT 1;") != null ||
             Read("SELECT 1 FROM LedgerEntries e JOIN LedgerTransactions t ON e.TransactionId=t.Id WHERE e.Date<>t.Date LIMIT 1;") != null ||
-            Read("SELECT 1 FROM LedgerEntries GROUP BY TransactionId, Currency HAVING SUM(Amount)<>0 LIMIT 1;") != null ||
-            Read("SELECT 1 FROM CashCounts c JOIN CashCountItems i ON i.CountId=c.Id GROUP BY c.Id HAVING SUM(i.Value*i.Quantity)<>c.Actual LIMIT 1;") != null)
+            Read("SELECT 1 FROM LedgerEntries GROUP BY TransactionId, Currency HAVING SUM(Amount)<>0 LIMIT 1;") != null)
             throw new InvalidDataException("The backup format, database or ledger integrity check failed.");
+        // The original request distinguishes a total entered on its own from
+        // a denomination breakdown that has since lost some or all of its rows.
+        if (Read("""
+            SELECT 1 FROM CashCounts c LEFT JOIN CashCountItems i ON i.CountId=c.Id
+            GROUP BY c.Id
+            HAVING c.Actual IS NOT json_extract(c.Request,'$.Actual')
+                OR c.Expected IS NOT json_extract(c.Request,'$.Expected')
+                OR c.AccountId IS NOT json_extract(c.Request,'$.AccountId')
+                OR COUNT(i.Id)<>COALESCE(json_array_length(c.Request,'$.Items'),0)
+                OR (COUNT(i.Id)>0 AND SUM(i.Value*i.Quantity)<>c.Actual)
+            LIMIT 1
+            """) != null ||
+            Read("""
+            SELECT 1 FROM CashCounts c JOIN json_each(c.Request,'$.Items') item
+            WHERE item.type<>'null' AND NOT EXISTS (
+                SELECT 1 FROM CashCountItems i WHERE i.CountId=c.Id
+                AND i.Value=json_extract(item.value,'$.Value')
+                AND i.Coin=json_extract(item.value,'$.Coin')
+                AND i.Quantity=json_extract(item.value,'$.Quantity')
+            ) LIMIT 1
+            """) != null)
+            throw new InvalidDataException("A cash count no longer matches its recorded request.");
         return (long)Read("SELECT COUNT(*) FROM LedgerTransactions;")!;
     }
 
