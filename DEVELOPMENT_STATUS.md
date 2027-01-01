@@ -2,6 +2,11 @@
 
 ## MoneyFlow 1.3.0 for Windows x64
 
+- [Latest stable release at publication](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.3.0) built from `e75e88e`. All five published asset hashes matched. The updater retrieved the public signed descriptor and verified the full MSI download. Both binaries passed the pinned certificate and timestamp checks. The self-signed chain remains untrusted by Windows.
+- All 17 files extracted from the signed MSI matched the package. Separate installer identities exercised a fresh setup, 1.2.0 and RC2 upgrades, repair, downgrade rejection and uninstall. The published MSI upgraded an existing 1.2.0 installation in place. All 17 installed files, registration, shortcut and unchanged workspace file sizes and timestamps were verified without opening the actual ledger.
+- The isolated 1.2.0 sample preserved 40 journals, 24 tables and its protected key. A separately keyed copy was restored and reset. The interrupted-write probe recovered and retried without duplicate entries. Defender reported no detections for the MSI, EXE or ZIP and NuGet reported no vulnerable dependencies across the five projects at verification time.
+- The post-release verification script now reports installer success only when it ran those tests. The artifact-only path was exercised separately, with the product lifecycle verified in isolation.
+
 - Windows 11 Pro x64 Release build completed with zero warnings or errors. All 250 automated tests passed with no skips, including scope checks, rollback after an injected failure, receipt migration, stale edits, balance protection and reset followed by onboarding.
 - The desktop sample covered profile editing and confirmed deletion in English and Sinhala. Reset cancellation preserved all postings. Both languages passed 17 pages, 22 reports, 136 simulated display layouts and 28 modal cancellation checks in total.
 - A profile with cross-profile transactions or shared allocation history is protected against deletion. A whole-workspace reset clears the active database and keeps separate backups, original files, app lock and backup configuration. Individual account deletion requires no dependent activity beyond an opening balance.

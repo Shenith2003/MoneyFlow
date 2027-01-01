@@ -61,5 +61,5 @@ if ($ArtifactsOnly) {
     Write-Output "Artifact checks complete. No installer lifecycle tests were run by this command."
 } else {
     & "$PSScriptRoot/Test-Installer.ps1"
+    Write-Output "Installation and installed executable checks passed."
 }
-Write-Output "Installation and installed executable checks passed."
