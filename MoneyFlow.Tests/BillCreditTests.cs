@@ -5,6 +5,49 @@ namespace MoneyFlow.Tests;
 
 public sealed partial class LedgerTests
 {
+    [Theory]
+    [InlineData(250, 50, 70)]
+    [InlineData(190, 0, 10)]
+    public void InstallmentPreviewRecalculatesCreditWhenAnEarlierUnpricedDateChanges(
+        long advance, long originalCredit, long revisedCredit)
+    {
+        var planner = new Planner(ledger);
+        var wallet = Add(AccountKind.Wallet, 1_000);
+        var id = planner.Add(new(PlanType.Bill, "Phone", profile, "LKR",
+            new(Start, 300, Cycle.Monthly), [], Provider: "KOKO Pay", Installments: 3));
+        planner.Pay(id, Start, wallet, advance, Day, "advance");
+        var third = BillRows(planner, id, 3).Last();
+        Assert.Equal(originalCredit, third.CreditIn);
+        var preview = planner.PreviewInstallment(third, planner.Payments());
+        Assert.Throws<ArgumentException>(() => preview(201));
+        var revised = preview(120);
+        Assert.Equal(revisedCredit, revised.CreditIn);
+        Assert.Equal(120 - revisedCredit, revised.Remaining);
+        Assert.Equal(third, preview(100));
+        Assert.Equal(100, BillRows(planner, id, 3)[1].Amount);
+        Assert.Single(planner.Payments());
+        planner.Pay(id, third.Date, wallet, revised.Remaining, Day, "complete", 120, third.Plan.Revision);
+        var rows = BillRows(planner, id, 3);
+        Assert.Equal(80, rows[1].Amount);
+        Assert.Equal(revisedCredit, rows[2].CreditIn);
+        Assert.Equal(0, rows[2].Remaining);
+        Assert.Equal(700, Balance(wallet));
+    }
+
+    [Theory]
+    [InlineData(300, 0)]
+    [InlineData(325, 25)]
+    public void FinishedInstallmentsShowOnlyTheCreditAfterAllDates(long paid, long credit)
+    {
+        var planner = new Planner(ledger);
+        var wallet = Add(AccountKind.Wallet, 1_000);
+        var id = planner.Add(new(PlanType.Bill, "Phone", profile, "LKR",
+            new(Start, 300, Cycle.Monthly), [], Provider: "Mint Pay", Installments: 3));
+        planner.Pay(id, Start, wallet, paid, Day, "advance");
+        Assert.Null(planner.Unpaid(Assert.Single(planner.All()), planner.Payments(), out var closing));
+        Assert.Equal(credit, closing);
+    }
+
     [Fact]
     public void ACombinedAdvanceLargerThanTheSupportedRangeRollsBack()
     {

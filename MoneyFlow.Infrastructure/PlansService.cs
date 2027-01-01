@@ -73,12 +73,32 @@ public sealed class Planner(Ledger db)
         => db.RevalueAccount(account, newValue, verified, reason, key);
     public List<Payment> Payments(DateTime? through = null) => db.ReadPayments(through);
 
-    public IEnumerable<BillCycle> Cycles(Plan plan, DateTime through, IEnumerable<Payment> payments)
+    public IEnumerable<BillCycle> Cycles(Plan plan, DateTime through, IEnumerable<Payment> payments) =>
+        ProjectCycles(plan, through, payments, db.ReadBillPrices(plan.Id));
+
+    // Repricing an installment also changes earlier unpriced dates, even
+    // when credit fully paid them. Preview the same allocation as RecordBill
+    // without writing prices or opening the database on each keystroke.
+    public Func<long, BillCycle> PreviewInstallment(BillCycle bill, IEnumerable<Payment> payments)
+    {
+        var plan = bill.Plan;
+        if (!plan.InstallmentPlan) throw new ArgumentException("Choose an installment plan.");
+        var prices = db.ReadBillPrices(plan.Id);
+        var posted = payments.Where(x => x.PlanId == plan.Id).ToArray();
+        return total =>
+        {
+            if (total <= 0) throw new ArgumentException("Enter the full amount of this bill.");
+            var proposed = new Dictionary<DateTime,long>(prices) { [bill.Date] = total };
+            return ProjectCycles(plan, bill.Date, posted, proposed).Last();
+        };
+    }
+
+    static IEnumerable<BillCycle> ProjectCycles(Plan plan, DateTime through, IEnumerable<Payment> payments,
+        IReadOnlyDictionary<DateTime,long> prices)
     {
         if (!plan.Bill) throw new ArgumentException("Choose a bill or subscription.");
         var paid = payments.Where(x => x.PlanId == plan.Id && !x.Reversed)
             .GroupBy(x => x.Due).ToDictionary(x => x.Key, x => (Cash:x.Sum(a => a.Amount), Discount:x.Sum(a => a.Discount)));
-        var prices = db.ReadBillPrices(plan.Id);
         // Each invoice owns its unpaid amount. Only a surplus rolls into the
         // next occurrence, with no new expense, income or second payment.
         long credit = 0;
@@ -92,8 +112,19 @@ public sealed class Planner(Ledger db)
         }
     }
 
-    public BillCycle? Unpaid(Plan plan, IEnumerable<Payment> payments) =>
-        plan.Active ? Cycles(plan, DateTime.MaxValue, payments).FirstOrDefault(c => c.Remaining > 0) : null;
+    public BillCycle? Unpaid(Plan plan, IEnumerable<Payment> payments) => Unpaid(plan, payments, out _);
+
+    public BillCycle? Unpaid(Plan plan, IEnumerable<Payment> payments, out long closingCredit)
+    {
+        closingCredit = 0;
+        if (!plan.Active) return null;
+        foreach (var cycle in Cycles(plan, DateTime.MaxValue, payments))
+        {
+            if (cycle.Remaining > 0) return cycle;
+            closingCredit = cycle.CreditOut;
+        }
+        return null;
+    }
 
     public long Pay(long id, DateTime due, long accountId, long amount, DateTime date, string key,
         long? billTotal = null, long? expectedRevision = null, long discount = 0)

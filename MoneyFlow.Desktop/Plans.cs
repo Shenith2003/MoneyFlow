@@ -92,12 +92,12 @@ public partial class MainWindow
         foreach (var p in plans)
         {
             var live = payments.Where(x=>x.PlanId==p.Id && !x.Reversed).ToArray();
-            var next = Plans.Unpaid(p, live);
+            var next = Plans.Unpaid(p, live, out var closingCredit);
             // The next open date can be months away. Keep the most recent
             // actual settlement visible even if its credit covers entire months.
             var lastPaid=live.Length==0 ? null :
                 Plans.Cycles(p,live.Max(x=>x.Due),live).LastOrDefault();
-            var status = PlanState(next?.Status(today) ?? (!p.Active ? "Cancelled" : lastPaid?.CreditOut>0 ? "Credit" : "Paid"));
+            var status = PlanState(next?.Status(today) ?? (!p.Active ? "Cancelled" : closingCredit>0 ? "Credit" : "Paid"));
             var buttons = new List<UIElement>();
             if (next != null) buttons.Add(Btn(Tr("Record payment","ගෙවීම සටහන් කරන්න"), () => PayCycle(next),true));
             if (p.Active) buttons.Add(Btn(Tr("Edit","සංස්කරණය"), () => EditBill(p)));
@@ -118,6 +118,8 @@ public partial class MainWindow
                 Append(details,[Txt(DateLabel(last.Date)+"   ·   "+BillBreakdown(last),14,Good)],8,0);
             if(next is { CreditIn: >0 })
                 Append(details,[Txt(Tr("Credit applied to next bill","ඊළඟ බිලෙන් අඩු කළ අත්තිකාරම")+"   "+Money(next.CreditIn),14,Good)],8,0);
+            if(next is null && closingCredit>0 && closingCredit!=lastPaid?.CreditOut)
+                Append(details,[Txt(Tr("Credit balance","අත්තිකාරම් ශේෂය")+"   "+Money(-closingCredit),14,Good)],8,0);
             Append(details,[next == null ? Txt($"{Tr("Paid in total","ගෙවූ මුළු මුදල")}  {Money(totalPaid)}") :
                 Txt($"{Tr("Due","නියමිත දිනය")}  {DateLabel(next.Date)}   ·   {Money(next.Amount)}   ·   {Tr("Remaining","ඉතිරිය")}  {Money(next.Remaining)}",16),
                 Row(buttons.ToArray())],12,0);
@@ -309,7 +311,9 @@ public partial class MainWindow
         var netInvoice = Check(Tr("My bill already deducts the previous credit","මගේ බිලෙන් කලින් ගෙවූ අත්තිකාරම දැනටමත් අඩු කර ඇත"),false);
         netInvoice.Visibility=bill.CreditIn>0?Visibility.Visible:Visibility.Collapsed;
         var date = Day();
-        var linked = Plans.Payments().Select(x => x.JournalId).ToHashSet();
+        var payments = Plans.Payments();
+        var project = p.InstallmentPlan ? Plans.PreviewInstallment(bill,payments) : null;
+        var linked = payments.Select(x => x.JournalId).ToHashSet();
         var expenses = Db.History().Where(j => !j.Reversed && !linked.Contains(j.Id)
             && j.Data.Kind is Kind.Expense or Kind.CardPurchase
             && j.Entries.Any(e => e.Bucket == "Expense" && e.ProfileId == p.ProfileId && e.Currency == p.Currency))
@@ -325,7 +329,18 @@ public partial class MainWindow
         long Gross() => netInvoice.IsChecked==true ? checked(Amount(total,true)+bill.CreditIn) : Amount(total);
         long Discount() => string.IsNullOrWhiteSpace(discount.Text)?0:Amount(discount,true);
         long Paid() => existing.IsChecked==true ? (options.SelectedItem as ExpenseOption)?.Data.Amount ?? 0 : Amount(amount,true);
-        long Available() => checked(Gross()-bill.Discount-bill.Paid-bill.CreditIn);
+        var previous = Txt("",14,Muted);
+        string Breakdown(long credit) => $"{Local("Credit in")}  {Money(credit)}   ·   {Tr("Previous discounts","පෙර වට්ටම්")}  {Money(bill.Discount)}";
+        long Available()
+        {
+            var price = Gross();
+            var updated = project?.Invoke(price) ?? (bill with { CycleAmount = price });
+            if(netInvoice.IsChecked==true && updated.CreditIn!=bill.CreditIn)
+                throw new ArgumentException(Tr("This change redistributes earlier installments. Clear the credit checkbox and enter the full installment amount.",
+                    "මෙම වෙනස පෙර වාරිකවල මුදල් වෙනස් කරයි. අත්තිකාරම අඩු කර ඇති බවට යෙදූ ලකුණ ඉවත් කර මුළු වාරිකය ඇතුළත් කරන්න."));
+            previous.Text=Breakdown(updated.CreditIn);
+            return updated.Remaining;
+        }
         var apply=Btn(Tr("Use difference as discount","වෙනස වට්ටමක් ලෙස යොදන්න"),()=>
             discount.Text=PlanValue(checked(Available()-Paid())));
         var settle=Btn(Tr("Pay remaining amount","ඉතිරිය ගෙවන්න"),()=>
@@ -333,6 +348,7 @@ public partial class MainWindow
         void Preview()
         {
             apply.IsEnabled=settle.IsEnabled=false;
+            previous.Text=Breakdown(bill.CreditIn);
             balance.Foreground=Good;
             explanation.Text="";
             try
@@ -387,7 +403,7 @@ public partial class MainWindow
         Preview();
         string key = PlanKey();
         var form=Stack(Txt($"{Tr("Due","නියමිත දිනය")}  {DateLabel(bill.Date)}   ·   {Tr("Already paid","දැනට ගෙවා ඇත")}  {Money(bill.Paid)}",16),
-            Txt($"{Local("Credit in")}  {Money(bill.CreditIn)}   ·   {Tr("Previous discounts","පෙර වට්ටම්")}  {Money(bill.Discount)}",14,Muted),
+            previous,
             Pair(Field(label + $" · {Currency}",total),Field(Tr("Discount this payment","මෙවර වට්ටම")+" · "+Currency,discount)),
             Txt(p.InstallmentPlan ? Tr("Changing this amount redistributes the purchase balance across unrecorded installments.",
                 "මෙම මුදල වෙනස් කළ විට මිලදී ගැනීමේ ඉතිරිය තවම සටහන් නොකළ වාරික අතර බෙදේ.")

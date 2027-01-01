@@ -33,6 +33,8 @@ For a discounted payment, enter the original total and the actual cash or card c
 
 An advance stays on this schedule. The next charge uses the credit first. If several dates are covered, the next reminder skips them. Use **Schedule & history** to view any covered date, change the actual charge or record another payment. A remaining credit on a final or one-time bill stays visible there. It is never transferred to another bill or treated as wallet income.
 
+Changing an installment price redistributes the rest of the purchase across dates without a recorded price. Even an earlier installment covered by credit can change. Check **Credit in** and the new balance before confirming. If that redistribution changes the incoming credit, enter the full installment amount with the previous-credit checkbox cleared.
+
 If the next invoice already shows the reduced amount, select **My bill already deducts the previous credit** and enter the amount after that credit but before any new discount. Otherwise enter the original charge. When credit covers the whole invoice, record the original charge with **Change this bill total**. No new payment is required.
 
 ### Installment purchases
