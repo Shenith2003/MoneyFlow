@@ -2,6 +2,8 @@
 
 ## Post-1.1.1 validation
 
+- Five trial balance and posting checks passed. They compare raw entries and nine independently expected balances across two profiles and currencies, cover backdated card settlement limits, and confirm that invoice-ordered refunds preserve repeated split categories. The posting engine now checks the later payment timeline before admitting an earlier card payment and reserves later credits without reordering invoice lines.
+
 - The internal storage review reproduced 14 missing checks in 16 scenarios. The in-app integrity check now shares the backup and restore validator, including receipt metadata, protection triggers, approved cash adjustments and allocation links. All 16 cases passed after the fix.
 - The Windows 11 smoke run verified a long passphrase, an encrypted archive, its restored balance, and the automatic safety copy. The restore field now accepts the full length supported by the original migration prompt. The lock and scheduled password fields retain their original limits.
 

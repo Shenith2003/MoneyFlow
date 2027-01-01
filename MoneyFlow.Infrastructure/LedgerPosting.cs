@@ -105,9 +105,7 @@ public sealed partial class Ledger
             var primary = Account(p.AccountId);
             var lines = Expand(p, Account, p.Kind == Kind.Pending ? Transit(primary, p.Date) : null,
                 p.Kind == Kind.Refund ? RefundLines(p, primary) : null, opening);
-            if (p.Kind == Kind.CardSettlement)
-                Require(BalanceAt(db, tx, p.OtherId!.Value, p.Date) <= -p.Amount,
-                    "The settlement exceeds the card balance due.");
+            if (p.Kind == Kind.CardSettlement) CheckCardSettlement(p);
             var id = Append(p, lines);
             if(p.NewReceipt!=null)SaveReceipt(db,tx,id,p.NewReceipt);
             if (p.Kind == Kind.Exchange)
@@ -119,6 +117,30 @@ public sealed partial class Ledger
                     """, id, primary.Currency, Account(p.OtherId!.Value).Currency, p.Rate, rounding, gain);
             }
             return id;
+        }
+
+        private void CheckCardSettlement(Posting payment)
+        {
+            var card = payment.OtherId!.Value;
+            var due = -BalanceAt(db, tx, card, payment.Date);
+            Require(due >= payment.Amount, "The settlement exceeds the card balance due.");
+            // A later purchase cannot hide an overpayment at an intervening settlement.
+            // Only check settlement instants. Refunds can leave a legitimate card credit.
+            // A correction offsets the old payment at its exact effective time.
+            Require(Scalar(db, tx, """
+                WITH changes AS (
+                    SELECT p.Kind, SUM(e.Amount) OVER (
+                        ORDER BY e.Date,e.TransactionId,e.Id ROWS UNBOUNDED PRECEDING) AS delta
+                    FROM LedgerEntries e JOIN LedgerTransactions p ON p.Id=e.TransactionId
+                    WHERE e.AccountId=@p0 AND e.Date>@p1
+                      AND NOT EXISTS (SELECT 1 FROM LedgerTransactions r
+                          WHERE r.OriginalId=p.Id AND r.Kind='Reversal' AND r.Date=p.Date)
+                      AND NOT (p.Kind='Reversal' AND EXISTS (SELECT 1 FROM LedgerTransactions o
+                          WHERE o.Id=p.OriginalId AND o.Date=p.Date))
+                )
+                SELECT 1 FROM changes WHERE Kind='CardSettlement' AND delta>@p2 LIMIT 1
+                """, card, payment.Date, due - payment.Amount) == 0,
+                "This payment would cause a later card settlement to exceed the amount due.");
         }
 
         private Account Transit(Account source, DateTime date)
@@ -205,22 +227,36 @@ public sealed partial class Ledger
                 prior.Id);
             long left = p.Amount;
             var lines = new List<Entry>();
-            Require(prior.Entries.Any(x => x.Bucket == "Expense" && x.ProfileId == destination.ProfileId),
-                "Refund the original paying profile.");
-            foreach (var group in prior.Entries.Where(x => x.Bucket == "Expense" && x.ProfileId == destination.ProfileId)
-                .GroupBy(x => (x.ProfileId, x.Category)))
+            var costs = prior.Entries.Where(x => x.Bucket == "Expense" && x.ProfileId == destination.ProfileId).ToList();
+            Require(costs.Count > 0, "Refund the original paying profile.");
+            Require(costs.All(x => x.Currency == destination.Currency), "The refund must use the original currency.");
+            // Reserve the peak outstanding credit from the requested instant onward.
+            // Reversals release capacity only at their effective time.
+            var reserved = new Dictionary<string, long>();
+            foreach (var history in previous.Where(x => x.ProfileId == destination.ProfileId).GroupBy(x => x.Category))
             {
-                Require(group.First().Currency == destination.Currency, "The refund must use the original currency.");
-                // Preserve all later refunds as well when inserting a backdated one.
-                var history = previous.Where(x => (x.ProfileId, x.Category) == group.Key).ToList();
-                var free = group.Sum(x => x.Amount) + history.Where(x => x.Date <= p.Date.Ticks).Sum(x => x.Amount);
-                var available = free;
-                foreach (var item in history.Where(x => x.Date > p.Date.Ticks))
-                    available = Math.Min(available, free += item.Amount);
-                var applied = Math.Min(available, left);
+                var outstanding = -history.Where(x => x.Date <= p.Date.Ticks).Sum(x => x.Amount);
+                var peak = outstanding;
+                // An offset at the exact same tick as a mistaken refund makes no
+                // claim on earlier dates. Apply simultaneous entries together.
+                foreach (var instant in history.Where(x => x.Date > p.Date.Ticks).GroupBy(x => x.Date))
+                {
+                    outstanding -= instant.Sum(x => x.Amount);
+                    peak = Math.Max(peak, outstanding);
+                }
+                reserved[history.Key] = peak;
+            }
+            // Walk the invoice in order. Two Food lines separated by a Travel
+            // line must not receive a single combined credit ahead of Travel.
+            foreach (var cost in costs)
+            {
+                var taken = reserved.GetValueOrDefault(cost.Category);
+                var used = Math.Min(taken, cost.Amount);
+                reserved[cost.Category] = taken - used;
+                var applied = Math.Min(cost.Amount - used, left);
                 if (applied > 0)
                 {
-                    lines.Add(group.First() with { Amount = -applied });
+                    lines.Add(cost with { Amount = -applied });
                     left -= applied;
                 }
                 if (left == 0) break;
