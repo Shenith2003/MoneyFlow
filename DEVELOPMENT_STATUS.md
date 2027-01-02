@@ -4,7 +4,7 @@
 
 ### 1.5.0 preview verification
 
-The local Windows x64 preview was packaged from [7126994](https://github.com/Shenith2003/MoneyFlow/commit/7126994476ec5976e20c8204616f17d53f538c63). GitHub Latest and the existing Windows installation remain on 1.4.1. The preview has no bundled client credentials, published release or live Google acceptance result.
+The local Windows x64 preview was packaged from [7126994](https://github.com/Shenith2003/MoneyFlow/commit/7126994476ec5976e20c8204616f17d53f538c63). GitHub Latest and the existing Windows installation remain on 1.4.1. The preview is unpublished and contains no bundled client credentials.
 
 | Check | Observed result |
 | --- | --- |
@@ -15,16 +15,22 @@ The local Windows x64 preview was packaged from [7126994](https://github.com/She
 | Package | All 18 files extracted from the signed MSI and ZIP matched. Separate installer identities exercised fresh setup, upgrades from 1.4.1 and RC2, repair, downgrade rejection and removal |
 | Defensive checks | Pinned self-signed signatures, timestamps and update checks passed. Defender reported no detections for the MSI, EXE or ZIP. NuGet reported no known vulnerable direct or transitive dependencies across five projects |
 
-The [Google Console setup and live checklist](docs/GoogleDrive.md) require a dedicated client, consent and a test account. No paid service was enabled. The tests do not establish live Google interoperability, clean Windows 10 or 11 compatibility, hardware power-loss behavior or independent financial and security assurance.
+### Live Google sign-in and Drive check
+
+- Configured a dedicated project with the Drive API, an external audience in Testing, one approved test user and a Desktop OAuth client. The saved scopes were `openid`, `userinfo.email` and `drive.appdata`. No paid service was enabled.
+- On Windows 11 x64, 41 Google account and Drive adapter tests passed again. A separate live check called the preview's Release adapters directly. System-browser consent and verified account matching passed. A new account adapter reopened the Windows-protected session, refreshed it and verified the same Google subject.
+- Drive generated a file ID in `appDataFolder`. The adapter uploaded 32 random bytes, downloaded an exact match and deleted the test file. The check never opened a financial workspace or changed the default storage mode.
+
+The [live acceptance checklist](docs/GoogleDrive.md#live-acceptance-checklist) still covers encrypted workspace migration, multi-PC recovery, account switching and interrupted saves with synthetic records. These remain unverified against live Drive. Clean Windows 10 and 11 testing, hardware power-loss testing and independent financial and security assurance also remain open.
 
 ### Development checks
 
 - An additional test through the real HTTP transport with a simulated Google endpoint reproduced a first-save naming mismatch. The initial snapshot now uses a single zero in the hex-only namespace. Initial creation, later saves and a second client's recovery passed through the same transport. All 55 focused tests passed. The authenticated snapshot context also covers the salt when using a recovery key.
 
 - The 1.5.0 preview adds the Google setup screen, encrypted migration with a separate consent step, save verification, version selection, recovery, encrypted export and device switching. Existing local workspaces stay separate. The 54 focused cloud tests passed, including a same-parent write race, retry after lost confirmation, retention and cross-account export rejection.
-- A Windows 11 WPF test posted an expense through the in-memory publication callback, reopened the simulated remote copy and verified the wallet total. The English and Sinhala sign-in screens were inspected. The regular desktop checks also passed. No real Google project or test account was supplied. The preview has no public release approval.
+- A Windows 11 WPF test posted an expense through the in-memory publication callback, reopened the simulated remote copy and verified the wallet total. The English and Sinhala sign-in screens were inspected. The regular desktop checks also passed. This earlier run used simulated accounts. The preview has no public release approval.
 
-- The first 51 synthetic cloud tests passed on Windows 11, including mock OAuth and Drive responses, encrypted token storage, in-memory SQLite, encrypted snapshot restore, conflict and retry cases. No real Google access or financial records were used. Google Console configuration and an authorized end-to-end test remain open.
+- The first 51 synthetic cloud tests passed on Windows 11, including mock OAuth and Drive responses, encrypted token storage, in-memory SQLite, encrypted snapshot restore, conflict and retry cases. That run used no real Google access or financial records.
 
 ## MoneyFlow 1.4.1 internal audit
 
