@@ -2,6 +2,15 @@
 
 ## MoneyFlow 1.6.0
 
+### Published Stable
+
+[v1.6.0](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.6.0) was published as Latest Stable on 2 January 2027 from `7fc125f15f86238a2417d2b8be662ea24e73b1c9`. The public tag, asset sizes and SHA-256 digests of all five downloads matched the release. The production updater verified the signed feed and downloaded and validated the complete MSI. The published homepage and privacy policy matched the site sources.
+
+- Release build passed with zero warnings and errors. All 359 tests passed without skips. The development, signed standalone and installed desktop checks passed in English and Sinhala. Virtual printing produced two readable pages. Forced interruption and recovery preserved the expected balance, six journals and five receipts without duplicates. Both recovery archives restored.
+- The MSI and executable passed pinned self-signature and timestamp verification. Windows reports an untrusted root for this self-signed publisher. No trust settings changed. Defender reported no threats in the EXE, MSI or ZIP. Archive checks and all 18 files extracted from the signed installer matched the release.
+- Separate test identities covered fresh installation, upgrade from 1.5.0 and upgrade from RC2, including custom location, repair, downgrade prevention, shortcut, file preservation, uninstall and four protected folder checks. These tests ran on Windows 11 x64. Windows 10 and clean-machine checks remain outstanding.
+- The approved in-place 1.5.0 upgrade preserved the installation location and verified all 18 installed files, registration and shortcut. A metadata-only comparison found unchanged file names, sizes and modification times in the local data and cloud settings directories. The installed application passed the isolated sample smoke suite.
+
 ### Release preparation
 
 The MSI has a new product code and targets upgrades from 1.5.0. The documentation and privacy notice cover opt-in Drive archives, interrupted saves, account-specific reconnection and optional Windows Hello unlock. NuGet reported no known vulnerable packages across the five projects, including transitive dependencies.
