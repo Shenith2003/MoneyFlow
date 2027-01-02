@@ -18,6 +18,14 @@ Cloud Mode needs a dedicated **MoneyFlow** Google Cloud project and a **Desktop 
 
 6. Open **[Clients](https://console.cloud.google.com/auth/clients) → Create client → Desktop app**. Enter **MoneyFlow Windows**, create it and download its JSON configuration. Keep it in a private location outside Git, installer inputs, shared folders and support tickets. Avoid web clients, API keys and custom redirect URLs. The app opens the system browser with PKCE and receives the result on a temporary loopback port. [Desktop client setup](https://developers.google.com/workspace/guides/create-credentials#desktop-app) and [Google's installed-app flow](https://developers.google.com/identity/protocols/oauth2/native-app)
 
+## Moving a pilot to production
+
+Keep the same project, Desktop client and three scopes. In **Branding**, save a public homepage that links to a privacy policy and register the host under **Authorized domains**. A project owner or editor should [verify site ownership](https://support.google.com/webmasters/answer/9008080) with the same Google account. Keep the verification tag on the site. In **Audience**, select **Publish app** once the app is ready for external accounts, then check for **In production**.
+
+Check **Verification Center** for both data access and branding. The two reviews are separate. For the consent screen to display the app name, run **Verify branding**, address any issues and use **Publish branding** when Google approves it. Follow any propagation delay shown by Google before retrying. See [Google's brand verification guide](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification).
+
+New production grants avoid the seven-day testing limit. An existing test grant may still require one more sign-in. If prompted, use the same Google account and client to reopen the existing workspace. There is no need to migrate it again. Keep your recovery key and passphrase. Google can still [invalidate a refresh token](https://developers.google.com/identity/protocols/oauth2#expiration), for example after revocation or prolonged inactivity.
+
 ## Connect a Windows profile
 
 On a new PC select **Select Desktop client JSON** and **Sign in with Google**. From an existing local workspace choose **Settings → Cloud & account → Connect Google Drive** to restart at sign-in. For an existing ledger you want to upload, use **Review migration** instead. Confirm the app name, account and requested permissions in Google's browser window. Cancel if asked for access to ordinary Drive files, contacts, Gmail or unrelated services. Verify the email in MoneyFlow. Keep your passphrase and recovery key separately from Google and the client JSON.

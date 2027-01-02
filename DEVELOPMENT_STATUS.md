@@ -2,6 +2,8 @@
 
 ## Google OAuth publishing
 
+Google Auth Platform reports **External / In production**. Verification Center requires no data access review for the current scopes. Google Search Console verified the MoneyFlow homepage URL prefix via its HTML tag. The first automated brand check could not yet confirm ownership. Google requested a 24-hour wait before re-verification. Publishing the verified name on the consent screen remains pending. This is separate from the production audience setting.
+
 GitHub Pages serves both pages and all three assets over HTTPS. Google Auth Platform saved the homepage, privacy link and the authorized host `shenith2003.github.io`. Preserve the public Search Console ownership tag in the homepage head across deployments.
 
 The [product homepage](https://shenith2003.github.io/MoneyFlow/) and [privacy policy](https://shenith2003.github.io/MoneyFlow/privacy.html) describe the Windows app, optional Google access and data handling. The GitHub Pages branch contains only the static files in `site/`. Publish site updates with `git subtree push --prefix=site origin gh-pages` after committing on main. Keep the Google client, user sessions and account details outside the site.
