@@ -1,6 +1,6 @@
 # Development status
 
-## Google Drive development
+## MoneyFlow 1.5.0
 
 ### 1.5.0 release checks
 
@@ -8,10 +8,11 @@
 - On one PC, two independent Google clients used the same authorized account and an isolated test workspace. Live Drive migration, second-client reopen, bill settlement, stale-write rejection, recovery key, wrong passphrase, encrypted export and previous-version restore passed. The test simulated a lost acknowledgement immediately after a successful upload. The retry confirmed the original payment without duplicating it. All three synthetic snapshots were removed and absence verified. No personal ledger was used.
 - The desktop now prevents disconnect while an upload needs confirmation. A local user opening empty Drive storage can return to the local workspace to review migration. The local startup preference is available even after disconnect.
 - The MSI wizard and silent install path both protect local records and Google settings from installation into their folders. The compiled wizard and installer sequence checks passed.
+- The interrupted-write probe restored both archives, retained the original two journals after rollback and committed all four entries once on retry. Windows Print to PDF produced two readable pages. The NuGet audit reported no known vulnerable direct or transitive dependencies across the five solution projects.
 
 ### 1.5.0 preview verification
 
-The local Windows x64 preview was packaged from [7126994](https://github.com/Shenith2003/MoneyFlow/commit/7126994476ec5976e20c8204616f17d53f538c63). GitHub Latest and the existing Windows installation remain on 1.4.1. The preview is unpublished and contains no bundled client credentials.
+The earlier Windows x64 preview was packaged from [7126994](https://github.com/Shenith2003/MoneyFlow/commit/7126994476ec5976e20c8204616f17d53f538c63). The following results describe that build. Google credentials are never bundled.
 
 | Check | Observed result |
 | --- | --- |
@@ -35,7 +36,7 @@ The [live acceptance checklist](docs/GoogleDrive.md#live-acceptance-checklist) i
 - An additional test through the real HTTP transport with a simulated Google endpoint reproduced a first-save naming mismatch. The initial snapshot now uses a single zero in the hex-only namespace. Initial creation, later saves and a second client's recovery passed through the same transport. All 55 focused tests passed. The authenticated snapshot context also covers the salt when using a recovery key.
 
 - The 1.5.0 preview adds the Google setup screen, encrypted migration with a separate consent step, save verification, version selection, recovery, encrypted export and device switching. Existing local workspaces stay separate. The 54 focused cloud tests passed, including a same-parent write race, retry after lost confirmation, retention and cross-account export rejection.
-- A Windows 11 WPF test posted an expense through the in-memory publication callback, reopened the simulated remote copy and verified the wallet total. The English and Sinhala sign-in screens were inspected. The regular desktop checks also passed. This earlier run used simulated accounts. The preview has no public release approval.
+- A Windows 11 WPF test posted an expense through the in-memory publication callback, reopened the simulated remote copy and verified the wallet total. The English and Sinhala sign-in screens were inspected. The regular desktop checks also passed. This earlier run used simulated accounts.
 
 - The first 51 synthetic cloud tests passed on Windows 11, including mock OAuth and Drive responses, encrypted token storage, in-memory SQLite, encrypted snapshot restore, conflict and retry cases. That run used no real Google access or financial records.
 

@@ -2,6 +2,10 @@
 
 Press **F11** to switch to full screen. Press **F11** again or **Esc** to restore the previous size.
 
+## Choose where to keep your records
+
+On a new PC you can choose local storage or [encrypted Google Drive storage](GoogleDrive.md). An upgrade keeps existing local records on your PC. To copy them to Drive, choose **Settings → Cloud & account → Review migration** while the Drive workspace is empty. A separate blank Drive workspace prevents later migration into that account. If a save is unconfirmed, keep the app open and use **Sync now** before disconnecting.
+
 ## Start with real balances
 
 Choose **Personal** or **Business** and enter a profile name. Use **Accounts & wallets** for cash, banks, cards, investments, property or debts. Use **Piggy banks** for physical saving containers. Enter money already held on the opening date as the opening amount. Enter an existing debt as a positive magnitude in the creation form. MoneyFlow displays the resulting credit balance as a negative number.

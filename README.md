@@ -23,7 +23,9 @@
 
 ## Get started
 
-**Stable 1.4.1** uses an encrypted local workspace. **1.5.0 preview** adds Google Drive storage. On one Windows 11 PC, the preview's Google integration passed live sign-in, session refresh and a small test file round trip. Encrypted workspace recovery across PCs still needs live testing. Read [Google Drive setup and recovery](docs/GoogleDrive.md) before connecting. New profiles on a fresh PC start at the storage choice. Existing accounts continue to open locally until their owner chooses to switch.
+**MoneyFlow 1.5.0** keeps your existing workspace local when you upgrade. You can use it offline or opt into encrypted Google Drive storage. Drive requires a [dedicated Desktop OAuth client](docs/GoogleDrive.md) and an authorized Google account. The installer contains no Google credentials.
+
+To transfer existing records, open your local workspace and choose **Settings → Cloud & account → Review migration** before creating a new Drive workspace. Keep a verified backup and store your recovery key separately.
 
 1. Open the [latest release](https://github.com/Shenith2003/MoneyFlow/releases/latest). Choose the **MSI** for a Start menu shortcut or the **ZIP** for a portable copy. Both include the .NET runtime.
 2. Compare the downloaded file’s SHA-256 digest with its entry in `SHA256SUMS.txt`. Follow the [installation guide](docs/Installation.md) to install or extract the app.

@@ -1,10 +1,11 @@
 # Changelog
 
-## 1.5.0 preview • Google Drive
+## 1.5.0 • Google Drive
 
 - Choose encrypted Google Drive storage on first run. Existing local workspaces stay local until you explicitly choose a different mode.
 - Use Settings to connect, review migration, check storage and verify a save. Recover a version from Drive or a separately exported encrypted copy.
-- The preview needs a dedicated desktop OAuth client. Live Google authorization, session refresh and a test file round trip passed on one PC. Multi-PC acceptance remains pending. See the [setup guide](docs/GoogleDrive.md).
+- Drive needs a dedicated desktop OAuth client. See the [setup guide](docs/GoogleDrive.md). The app blocks disconnect during an unconfirmed upload and helps existing users review migration before creating a blank Drive workspace.
+- The installer protects the local data and cloud settings folders. Live sign-in, encrypted migration, sync and recovery passed with synthetic data on two clients on one Windows 11 PC. Testing across separate PCs remains open.
 
 ## 1.4.1 • Journal and backup checks
 
