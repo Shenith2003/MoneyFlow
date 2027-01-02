@@ -78,6 +78,13 @@ public partial class MainWindow
         MinWidth=Math.Min(520,SystemParameters.WorkArea.Width);
         navHost.Visibility=headerHost.Visibility=Visibility.Collapsed;
         ApplyTheme();
+        void SelectLocal()
+        {
+            if(!localExists) RequireConsent(Tr("Create an encrypted financial database on this PC?","මෙම පරිගණකයේ සංකේතනය කළ දත්ත ගබඩාවක් සාදන්නද?"));
+            if(smokeFolder==null && PreferDrive && Confirm(Tr("Open locally by default next time? Settings can reconnect to Drive.",
+                "ඊළඟ වර දේශීයව විවෘත කරන්නද? සැකසුම් හරහා Drive නැවත සම්බන්ධ කළ හැක."))) RememberDrive(false);
+            local=true;
+        }
         void Render()
         {
             Body.Children.Clear();
@@ -97,9 +104,13 @@ public partial class MainWindow
             if(auth.Configured)
                 Append(pane,[Btn(auth.Connected?Tr("Continue with Google","Google සමඟ ඉදිරියට"):Tr("Sign in with Google","Google වෙත පිවිසෙන්න"),()=>
                 {
-                    try { access=Connect(auth,null); if(access!=null) DialogResult=true; }
+                    try
+                    {
+                        access=Connect(auth,null,openExistingLocal:localExists ? SelectLocal : null);
+                        if(access!=null || local) DialogResult=true;
+                    }
                     catch(Exception ex){ Info(FailureText(ex)); }
-                    finally { if(access==null) Render(); }
+                    finally { if(access==null && !local) Render(); }
                 },true)],12,0);
             if(auth.Connected)
                 Append(pane,[Btn(Tr("Recover a Drive version","Drive පිටපතක් ප්‍රතිසාධනය කරන්න"),()=>
@@ -121,10 +132,8 @@ public partial class MainWindow
                 "දේශීය ගිණුම් වෙන්ව තබයි. ඔබේ අවසරයෙන් පමණක් දත්ත මාරු වේ."),13,Muted),
                 Btn(localExists?Tr("Open existing local workspace","පවතින දේශීය ගිණුම විවෘත කරන්න"):Tr("Use local storage instead","දේශීය ගබඩාව භාවිත කරන්න"),()=>
                 {
-                    if(!localExists) RequireConsent(Tr("Create an encrypted financial database on this PC?","මෙම පරිගණකයේ සංකේතනය කළ දත්ත ගබඩාවක් සාදන්නද?"));
-                    if(auth.Connected && Confirm(Tr("Open locally by default next time? Settings can reconnect to Drive.",
-                        "ඊළඟ වර දේශීයව විවෘත කරන්නද? සැකසුම් හරහා Drive නැවත සම්බන්ධ කළ හැක."))) RememberDrive(false);
-                    local=true; DialogResult=true;
+                    SelectLocal();
+                    DialogResult=true;
                 })],14,0);
             var layout=Stack(Apart(Heading(CloudTitle),Btn(Sinhala?"English":"සිංහල",()=>{vm.Sinhala=!Sinhala;Render();})),
                 Columns([1,1.2],Hero(intro),Card(pane)));
@@ -181,7 +190,7 @@ public partial class MainWindow
         finally { first.Clear();second.Clear(); }
     }
 
-    CloudAccess? Connect(GoogleAccount auth,Ledger? migrate,bool recover=false)
+    CloudAccess? Connect(GoogleAccount auth,Ledger? migrate,bool recover=false,Action? openExistingLocal=null)
     {
         var who=Remote(Tr("Continue in your browser…","බ්‍රවුසරයෙන් ඉදිරියට යන්න…"),
             ct=>auth.Connected?auth.ResumeAsync(ct):auth.ConnectAsync(ct));
@@ -204,6 +213,27 @@ public partial class MainWindow
             if(migrate!=null && (Private || locked || autoRunning)) throw new InvalidOperationException(
                 Tr("Close privacy mode and wait for backups to finish.","පෞද්ගලික මාදිලිය ඉවත් කර උපස්ථ අවසන් වන තෙක් සිටින්න."));
             if(recover && heads.Length==0) throw new InvalidDataException();
+            if(heads.Length==0 && openExistingLocal!=null)
+            {
+                // Return through normal local startup, including its lock. Migration
+                // remains a separate, explicit action in the unlocked workspace.
+                var choice=Pick(new[]{
+                    Tr("Open existing local workspace","පවතින දේශීය ගිණුම විවෘත කරන්න"),
+                    Tr("Create a separate empty Drive workspace","Drive හි වෙනම හිස් ගිණුමක් සාදන්න")});
+                if(!Dialog(Tr("Your Drive workspace is empty","Drive හි තවම ගිණුම් දත්ත නැහැ"),
+                    Stack(Pill(who.Email),
+                        Txt(Tr("To copy your local records, open the local workspace and choose Settings → Cloud & account → Review migration.",
+                            "දේශීය දත්ත පිටපත් කිරීමට දේශීය ගිණුම විවෘත කර සැකසුම් → වලාකුළ හා ගිණුම → දත්ත මාරුව බලන්න තෝරන්න.")),
+                        Txt(Tr("Creating a separate workspace here prevents later migration to this Google account. The local records stay on this PC.",
+                            "මෙහි වෙනම ගිණුමක් සෑදූ පසු මෙම Google ගිණුමට දේශීය දත්ත මාරු කළ නොහැක. මුල් දත්ත මෙම පරිගණකයේ පවතී."),14,Bad),
+                        Field(Tr("Choose how to continue","ඉදිරියට යන ආකාරය තෝරන්න"),choice)),
+                    ()=>{},Tr("Continue","ඉදිරියට"),620)) return null;
+                if(choice.SelectedIndex!=1)
+                {
+                    openExistingLocal();
+                    return null;
+                }
+            }
             if(heads.Length>1 || recover)
             {
                 if(heads.Length>1) Info(Tr("Two devices saved different versions. Compare them and explicitly choose the version to keep as current. Previous versions remain in history.",
@@ -405,8 +435,15 @@ public partial class MainWindow
     void SignOutCloud()
     {
         if(cloud==null || busy || checkingDrive)return;
+        if(cloud.Store.Pending)
+        {
+            Info(Tr("An upload is unconfirmed. Use Sync now before disconnecting. If you close MoneyFlow without syncing, you may lose the pending change.",
+                "උඩුගත කිරීම තහවුරු වී නැහැ. විසන්ධි කිරීමට පෙර දැන් සමමුහුර්ත කරන්න තෝරන්න. සමමුහුර්ත නොකර MoneyFlow වැසුවොත් එම වෙනස නැති විය හැක."));
+            return;
+        }
         RequireConsent(Tr("Disconnect Google on this PC and return to sign-in? Drive copies will remain.",
             "මෙම පරිගණකයේ Google විසන්ධි කර පිවිසුමට යන්නද? Drive පිටපත් ඉතිරි වේ."));
+        if(!PreferDrive) RememberDrive(true);
         try { DisconnectGoogle(cloud.Account); }
         catch(Exception ex){Info(FailureText(ex));}
         if(!cloud.Account.Connected)RestartWorkspace();

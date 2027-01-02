@@ -16,7 +16,7 @@ public sealed class CloudWorkspaceTests
 
     // A successful Create can become visible on Drive even if the client lost the
     // response. Keep independently owned bytes, as the caller clears its buffers.
-    sealed class FakeDrive : ICloudDrive
+    internal sealed class FakeDrive : ICloudDrive
     {
         internal readonly Dictionary<string,(CloudFile File,byte[] Content)> Files = new();
         internal bool LoseAcknowledgement, Offline, Full;

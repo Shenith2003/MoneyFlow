@@ -48,14 +48,37 @@ Assert-MoneyFlowEvent VerifyReadyDlg Back NewDialog MoneyFlowFolder
 Assert-MoneyFlowEvent VerifyReadyDlg Back NewDialog MaintenanceTypeDlg
 Assert-MoneyFlowEvent MaintenanceTypeDlg RepairButton NewDialog VerifyReadyDlg
 Assert-MoneyFlowEvent MaintenanceTypeDlg RemoveButton NewDialog VerifyReadyDlg
+$guard='((MoneyFlowDataRoot AND INSTALLFOLDER ~<< MoneyFlowDataRoot) OR (MoneyFlowCloudRoot AND INSTALLFOLDER ~<< MoneyFlowCloudRoot))'
+$valid='WIXUI_INSTALLDIR_VALID = "1"'
+$warning=$events | Where-Object { $_[0] -eq 'MoneyFlowFolder' -and $_[3] -eq 'MoneyFlowDataWarning' }
 $ready=$events | Where-Object { $_[0] -eq 'MoneyFlowFolder' -and $_[3] -eq 'VerifyReadyDlg' }
-if ($ready[4] -notmatch 'WIXUI_INSTALLDIR_VALID' -or $ready[4] -notmatch 'MoneyFlowDataRoot') {
-    throw 'Folder checks are not enforced before confirmation.'
+if ($warning[4] -cne "$valid AND $guard" -or $ready[4] -cne "$valid AND NOT $guard") {
+    throw 'The wizard must block both local data and cloud settings folders before confirmation.'
 }
-$actions=@{}
-foreach ($row in Read-MoneyFlowTable 'InstallExecuteSequence' 3) { $actions[$row[0]]=[int]$row[2] }
-if (!$actions.PreventDataFolderInstall -or $actions.PreventDataFolderInstall -ge $actions.InstallValidate -or
-    $actions.PreventDataFolderInstall -le $actions.CostFinalize) {
-    throw 'The silent installer must also guard the data directory before writing files.'
+$setters=@{}
+foreach ($row in Read-MoneyFlowTable 'CustomAction' 4) { $setters[$row[0]]=$row }
+$roots=@{MoneyFlowDataRoot='[LocalAppDataFolder]MoneyFlow\'; MoneyFlowCloudRoot='[LocalAppDataFolder]MoneyFlow Cloud\'}
+foreach ($key in $roots.Keys) {
+    $setter=$setters["Set$key"]
+    if (!$setter -or $setter[1] -ne '51' -or $setter[2] -cne $key -or $setter[3] -cne $roots[$key]) {
+        throw "Unexpected installer path for $key."
+    }
 }
-Write-Output 'Verified installer dialog wiring, path validation, data folder guard, repair and removal.'
+foreach ($sequence in 'InstallExecuteSequence','InstallUISequence') {
+    $actions=@{}
+    foreach ($row in Read-MoneyFlowTable $sequence 3) { $actions[$row[0]]=$row }
+    $before=$actions.InstallMoneyFlow
+    if ($sequence -eq 'InstallExecuteSequence') {
+        $before=$actions.PreventDataFolderInstall
+        if (!$before -or $before[1] -cne "NOT Installed AND $guard" -or [int]$before[2] -ge [int]$actions.InstallValidate[2]) {
+            throw 'The silent installer must check both protected folders before writing files.'
+        }
+    }
+    foreach ($key in $roots.Keys) {
+        $setter=$actions["Set$key"]
+        if (!$setter -or !$before -or [int]$setter[2] -le [int]$actions.CostFinalize[2] -or [int]$setter[2] -ge [int]$before[2]) {
+            throw "$sequence must initialize $key after costing and before the folder check."
+        }
+    }
+}
+Write-Output 'Verified installer dialog wiring, path validation, local data and cloud settings guards, repair and removal.'

@@ -2,6 +2,13 @@
 
 ## Google Drive development
 
+### 1.5.0 release checks
+
+- The Windows 11 x64 Release build passed 347 tests with zero failures, skips, warnings or errors. Two new synthetic tests cover migration of a discounted bill, credit carryover after a lost acknowledgement, and account-bound export recovery into a new encrypted workspace.
+- On one PC, two independent Google clients used the same authorized account and an isolated test workspace. Live Drive migration, second-client reopen, bill settlement, stale-write rejection, recovery key, wrong passphrase, encrypted export and previous-version restore passed. The test simulated a lost acknowledgement immediately after a successful upload. The retry confirmed the original payment without duplicating it. All three synthetic snapshots were removed and absence verified. No personal ledger was used.
+- The desktop now prevents disconnect while an upload needs confirmation. A local user opening empty Drive storage can return to the local workspace to review migration. The local startup preference is available even after disconnect.
+- The MSI wizard and silent install path both protect local records and Google settings from installation into their folders. The compiled wizard and installer sequence checks passed.
+
 ### 1.5.0 preview verification
 
 The local Windows x64 preview was packaged from [7126994](https://github.com/Shenith2003/MoneyFlow/commit/7126994476ec5976e20c8204616f17d53f538c63). GitHub Latest and the existing Windows installation remain on 1.4.1. The preview is unpublished and contains no bundled client credentials.
@@ -21,7 +28,7 @@ The local Windows x64 preview was packaged from [7126994](https://github.com/She
 - On Windows 11 x64, 41 Google account and Drive adapter tests passed again. A separate live check called the preview's Release adapters directly. System-browser consent and verified account matching passed. A new account adapter reopened the Windows-protected session, refreshed it and verified the same Google subject.
 - Drive generated a file ID in `appDataFolder`. The adapter uploaded 32 random bytes, downloaded an exact match and deleted the test file. The check never opened a financial workspace or changed the default storage mode.
 
-The [live acceptance checklist](docs/GoogleDrive.md#live-acceptance-checklist) still covers encrypted workspace migration, multi-PC recovery, account switching and interrupted saves with synthetic records. These remain unverified against live Drive. Clean Windows 10 and 11 testing, hardware power-loss testing and independent financial and security assurance also remain open.
+The [live acceptance checklist](docs/GoogleDrive.md#live-acceptance-checklist) includes recovery on a second physical PC and switching between two real Google accounts. Those checks remain open. Clean Windows 10 and 11 testing, hardware power-loss testing and independent financial and security assurance also remain open.
 
 ### Development checks
 

@@ -32,7 +32,7 @@
         <Component Id="Launcher" Guid="E8C2FE2D-8F7C-41F1-B952-658353A51559">
           <File Id="MoneyFlowExe" Source="$(var.AppFolder)\MoneyFlow.exe" Checksum="yes" />
           <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="MoneyFlow" Target="[#MoneyFlowExe]"
-                    WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" Description="Open your local MoneyFlow workspace" />
+                    WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" Description="Open your MoneyFlow workspace" />
           <RemoveFolder Id="RemoveApplication" On="uninstall" />
           <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Launcher" Type="string" Value="[ProductCode]" KeyPath="yes" />
           <RegistryValue Root="HKCU" Key="Software\MoneyFlow\Installer" Name="Directory" Type="string" Value="[INSTALLFOLDER]" />
@@ -82,11 +82,13 @@
     </Feature>
 
 
-    <!-- Keep user records out of the program tree in both wizard and silent installs. -->
+    <!-- Directory properties have a trailing backslash after costing. Match the
+         protected folders and their descendants, leaving MoneyFlow Desktop valid. -->
     <SetProperty Id="MoneyFlowDataRoot" Value="[LocalAppDataFolder]MoneyFlow\" After="CostFinalize" Sequence="both" />
-    <CustomAction Id="PreventDataFolderInstall" Error="Choose a separate program folder outside the MoneyFlow data folder." />
+    <SetProperty Id="MoneyFlowCloudRoot" Value="[LocalAppDataFolder]MoneyFlow Cloud\" After="SetMoneyFlowDataRoot" Sequence="both" />
+    <CustomAction Id="PreventDataFolderInstall" Error="Choose a program folder outside the MoneyFlow data and cloud settings folders." />
     <InstallExecuteSequence>
-      <Custom Action="PreventDataFolderInstall" Before="InstallValidate" Condition="NOT Installed AND MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot" />
+      <Custom Action="PreventDataFolderInstall" Before="InstallValidate" Condition="NOT Installed AND ((MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot) OR (MoneyFlowCloudRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowCloudRoot))" />
     </InstallExecuteSequence>
 
     <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)MoneyFlowBanner.bmp" />
@@ -111,7 +113,7 @@
         <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Title" Type="Text" X="139" Y="22" Width="214" Height="32" Transparent="yes" Text="{\BrandTitle}MoneyFlow" />
         <Control Id="Version" Type="Text" X="140" Y="55" Width="208" Height="17" Transparent="yes" Text="{\BrandAccent}$(var.ReleaseName)  ·  Windows x64" />
-        <Control Id="Intro" Type="Text" X="140" Y="84" Width="205" Height="48" Transparent="yes" Text="Set up your offline finance workspace for this Windows account. Open MoneyFlow from the Start menu after installation." />
+        <Control Id="Intro" Type="Text" X="140" Y="84" Width="205" Height="48" Transparent="yes" Text="Use MoneyFlow offline or connect Google Drive. Open MoneyFlow from the Start menu after installation." />
         <Control Id="Tip" Type="Text" X="140" Y="149" Width="208" Height="17" Transparent="yes" Text="{\WixUI_Font_Title}Already using MoneyFlow?" />
         <Control Id="Backup" Type="Text" X="140" Y="170" Width="205" Height="48" Transparent="yes" Text="Close the app and verify your backup before upgrading. Setup leaves your records and backup files in place." />
       </Dialog>
@@ -128,8 +130,8 @@
           <Publish Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
           <Publish Event="DoAction" Value="WixUIValidatePath_X64" Order="2" />
           <Publish Event="SpawnDialog" Value="InvalidDirDlg" Order="3" Condition="WIXUI_INSTALLDIR_VALID &lt;&gt; &quot;1&quot;" />
-          <Publish Event="SpawnDialog" Value="MoneyFlowDataWarning" Order="4" Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot; AND MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot" />
-          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="5" Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot; AND NOT (MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot)" />
+          <Publish Event="SpawnDialog" Value="MoneyFlowDataWarning" Order="4" Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot; AND ((MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot) OR (MoneyFlowCloudRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowCloudRoot))" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Order="5" Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot; AND NOT ((MoneyFlowDataRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowDataRoot) OR (MoneyFlowCloudRoot AND INSTALLFOLDER ~&lt;&lt; MoneyFlowCloudRoot))" />
         </Control>
         <Control Id="Cancel" Type="PushButton" X="300" Y="242" Width="60" Height="19" Cancel="yes" Text="Cancel">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
@@ -146,7 +148,7 @@
         <Control Id="OK" Type="PushButton" X="111" Y="74" Width="63" Height="19" Default="yes" Cancel="yes" Text="OK">
           <Publish Event="EndDialog" Value="Return" />
         </Control>
-        <Control Id="Message" Type="Text" X="18" Y="16" Width="249" Height="50" Text="MoneyFlow keeps your records in this folder. Choose a separate installation folder outside the MoneyFlow data folder." />
+        <Control Id="Message" Type="Text" X="18" Y="16" Width="249" Height="50" Text="MoneyFlow reserves this folder for records or cloud settings. Choose a separate program folder." />
       </Dialog>
       <?foreach DialogName in BrowseDlg;DiskCostDlg;ErrorDlg;FatalError;FilesInUse;MsiRMFilesInUse;PrepareDlg;ProgressDlg;ResumeDlg;UserExit ?>
       <DialogRef Id="$(var.DialogName)" />
