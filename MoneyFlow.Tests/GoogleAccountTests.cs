@@ -31,6 +31,27 @@ public sealed class GoogleAccountTests : IDisposable
     bool offline, deny, partial, refuseRevocation, invalidGrant;
 
     public GoogleAccountTests() => http = new(new Handler(RespondAsync));
+
+    [Fact]
+    public async Task ReauthorizationOnlyReplacesThePinnedAccountAfterFullConsent()
+    {
+        var ct=limit.Token;
+        var client=Configured();
+        var id=await client.ConnectAsync(ct);
+        await callback;
+        reportedSubject="other";
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>client.ReconnectAsync(id.Subject,ct));
+        await callback;
+        reportedSubject=id.Subject;
+        Assert.Equal(id,await Account().ResumeAsync(ct));
+        partial=true;
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>client.ReconnectAsync(id.Subject,ct));
+        await callback;
+        partial=false;
+        Assert.Equal(id,await client.ReconnectAsync(id.Subject,ct));
+        await callback;
+        Assert.Equal(id,await Account().ResumeAsync(ct));
+    }
     public void Dispose()
     {
         http.Dispose();

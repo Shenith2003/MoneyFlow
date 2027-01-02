@@ -103,13 +103,27 @@ public sealed class GoogleAccount
         finally { gate.Release(); }
     }
 
-    public async Task<GoogleIdentity> ConnectAsync(CancellationToken ct)
+    public Task<GoogleIdentity> ConnectAsync(CancellationToken ct) => SignInAsync(null,ct);
+
+    public Task<GoogleIdentity> ReconnectAsync(string expectedSubject,CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSubject);
+        return SignInAsync(expectedSubject,ct);
+    }
+
+    async Task<GoogleIdentity> SignInAsync(string? expectedSubject,CancellationToken ct)
     {
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (Connected) throw new InvalidOperationException("Disconnect before changing Google accounts.");
             var client = Load<Client>(clientPath,BadClient);
+            Session? previous=null;
+            if (Connected)
+            {
+                if(expectedSubject==null) throw new InvalidOperationException("Disconnect before changing Google accounts.");
+                previous=Load<Session>(sessionPath,Reconnect);
+                if(previous.Id!=client.Id || previous.Subject!=expectedSubject) throw new InvalidOperationException(Mismatch);
+            }
             var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
             var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
             var state = Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -136,7 +150,7 @@ public sealed class GoogleAccount
             return await ExchangeAsync(client,new()
             {
                 ["grant_type"]="authorization_code", ["code"]=code, ["code_verifier"]=verifier, ["redirect_uri"]=redirect
-            },null,ct).ConfigureAwait(false);
+            },previous,ct,expectedSubject).ConfigureAwait(false);
         }
         finally { gate.Release(); }
     }
@@ -181,7 +195,7 @@ public sealed class GoogleAccount
         finally { gate.Release(); }
     }
 
-    async Task<GoogleIdentity> ExchangeAsync(Client client,Dictionary<string,string> form,Session? old,CancellationToken ct)
+    async Task<GoogleIdentity> ExchangeAsync(Client client,Dictionary<string,string> form,Session? old,CancellationToken ct,string? expectedSubject=null)
     {
         form["client_id"] = client.Id;
         form["client_secret"] = client.Secret;
@@ -190,12 +204,12 @@ public sealed class GoogleAccount
         var response = grant.RootElement;
         var bearer = Text(response,"access_token");
         var refresh = Text(response,"refresh_token");
-        if (refresh.Length == 0 && old != null) refresh = old.Refresh;
+        if (refresh.Length == 0 && old != null && expectedSubject==null) refresh = old.Refresh;
         if (!Valid(bearer) || !Valid(refresh) || !Text(response,"token_type").Equals("Bearer",StringComparison.OrdinalIgnoreCase) ||
             !response.TryGetProperty("expires_in",out var lifetime) || lifetime.ValueKind != JsonValueKind.Number ||
             !lifetime.TryGetInt32(out var seconds) || seconds <= 60)
             throw new InvalidOperationException(Reconnect);
-        if (old == null || response.TryGetProperty("scope",out _))
+        if (old == null || expectedSubject!=null || response.TryGetProperty("scope",out _))
         {
             var scopes = Text(response,"scope").Split(' ',StringSplitOptions.RemoveEmptyEntries)
                 .Select(s=>s=="https://www.googleapis.com/auth/userinfo.email" ? "email" : s).ToHashSet(StringComparer.Ordinal);
@@ -210,7 +224,8 @@ public sealed class GoogleAccount
         if (!Valid(subject) || subject.Length > 255 || !Valid(email) || !email.Contains('@') ||
             !info.TryGetProperty("email_verified",out var verified) || verified.ValueKind != JsonValueKind.True)
             throw new InvalidOperationException(Reconnect);
-        if (old != null && old.Subject != subject) throw new InvalidOperationException(Mismatch);
+        if (old != null && old.Subject != subject || expectedSubject!=null && subject!=expectedSubject)
+            throw new InvalidOperationException(Mismatch);
         ct.ThrowIfCancellationRequested();
         if (old == null || refresh != old.Refresh)
             Store(sessionPath,new Session { Id=client.Id,Subject=subject,Refresh=refresh },overwrite:old!=null);
@@ -239,6 +254,7 @@ public sealed class GoogleAccount
             Session? old = null;
             try { old = Load<Session>(sessionPath,Reconnect); }
             catch (InvalidOperationException) { }
+            if(old!=null && Valid(old.Subject))new DriveUnlock(folder,old.Subject).Forget();
             File.Delete(sessionPath);
             if (old == null || !Valid(old.Refresh)) throw new InvalidOperationException(message);
             // Use a form body so the token cannot appear in a URL, browser history or proxy query logs.

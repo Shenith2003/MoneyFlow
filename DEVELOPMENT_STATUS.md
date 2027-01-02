@@ -1,5 +1,13 @@
 # Development status
 
+## MoneyFlow 1.6.0
+
+### Drive backup and device unlock
+
+- Opt-in local backup listens for committed changes and restores. It keeps the local ledger authoritative and retries encrypted archives with the same Drive ID after an ambiguous delivery. Confirmation requires read-back. Retention is eight verified copies per setup, separate from Cloud Mode.
+- Windows protects the backup secret and optional account-specific Drive unlock key for the current Windows user. MoneyFlow checks Windows Hello consent before saving or retrieving that key. The device shortcut is a convenience feature. Keep the recovery key separately.
+- All 25 focused infrastructure tests passed, including wrong-account reauthorization, concurrent writes, interrupted upload and exact restored balances. On this Windows 11 PC the interactive Windows Hello check passed with a temporary test key. The production Drive adapter uploaded a synthetic encrypted archive, downloaded and restored the expected sample ledger and balance, and confirmed deletion of that test object. No personal ledger was opened for these checks.
+
 ## Google OAuth publishing
 
 All 348 tests passed in the Windows Debug build, including 15 Google account checks. A synthetic test advances the clock to days 8 and 35, refreshes a valid grant across restart without interactive consent, and rejects a subsequent `invalid_grant` response. The simulated dates test MoneyFlow's behavior. Actual grant lifetimes are controlled by Google.

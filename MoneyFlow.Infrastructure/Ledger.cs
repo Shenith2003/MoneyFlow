@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.Sqlite;
 using MoneyFlow.Domain;
+using SQLitePCL;
 
 namespace MoneyFlow.Infrastructure;
 
@@ -13,6 +14,9 @@ public sealed partial class Ledger : ILedger, IDisposable
     private const int ApplicationId = 0x4d464c57; // MFLW
     private readonly SqliteOpenMode mode;
     public string Path { get; }
+    /// <summary>Raised on the writer's thread after a local commit or archive
+    /// restore. Mark the workspace dirty here and queue backup work separately.</summary>
+    public event Action? LocalChanged;
     partial void InitializePlans(SqliteConnection db, SqliteTransaction tx);
 
     public Ledger(string path)
@@ -67,13 +71,38 @@ public sealed partial class Ledger : ILedger, IDisposable
     internal T Write<T>(Func<SqliteConnection, SqliteTransaction, T> action)
     {
         if (IsMemory) return WriteMemory(action);
+        T result;
+        bool changed;
         lock (RestoreGate.Sync)
         {
             using var db = Open();
             using var tx = db.BeginTransaction(deferred: false);
-            var result = action(db, tx);
+            var before = raw.sqlite3_total_changes(db.Handle);
+            result = action(db, tx);
             tx.Commit();
-            return result;
+            changed = raw.sqlite3_total_changes(db.Handle) != before;
+        }
+        // An idempotent posting can return its original ID without changing any rows.
+        if (changed) NotifyLocalChanged();
+        return result;
+    }
+
+    public string RestoreFromArchive(string file, string password, string safetyFolder)
+    {
+        if (IsMemory) throw new InvalidOperationException("Choose a local workspace to restore an archive.");
+        string safety = new BackupVault(Path).Restore(file, password, safetyFolder);
+        NotifyLocalChanged();
+        return safety;
+    }
+
+    private void NotifyLocalChanged()
+    {
+        // The change is durable. An observer failure must never prompt the user
+        // to re-enter a payment or prevent the other observers from running.
+        foreach (var notify in Delegate.EnumerateInvocationList(LocalChanged))
+        {
+            try { notify(); }
+            catch (Exception) { }
         }
     }
 
