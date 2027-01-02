@@ -2,6 +2,10 @@
 
 ## MoneyFlow 1.6.0
 
+### Release preparation
+
+The MSI has a new product code and targets upgrades from 1.5.0. The documentation and privacy notice cover opt-in Drive archives, interrupted saves, account-specific reconnection and optional Windows Hello unlock. NuGet reported no known vulnerable packages across the five projects, including transitive dependencies.
+
 ### Desktop integration
 
 - Added opt-in setup, backup status, encrypted download, same-account reconnect, manual retry and close protection. An interrupted local session schedules a fresh backup on reopen. Cloud Mode keeps a failed candidate in memory, warns on close and records possible interruptions without storing the ledger.

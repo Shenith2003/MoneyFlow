@@ -25,9 +25,13 @@ Each writer opens a connection and takes an immediate SQLite transaction. A post
 
 The ledger migration files are embedded. Schema 1 creates the journal and schema 2 adds contacts and historical allocation changes. The plan schema has its own version row and initializes in the same transaction. [Ledger rules and schema](docs/Ledger.md) documents invoice allocations, rounding and recovery. [Planning](docs/Planning.md) explains when actual entries are created. The optional OCR executable is local. The assistant provider can propose a posting but the desktop obtains confirmation.
 
-## Google Drive preview
+## Google Drive
+
+Local mode keeps the on-disk ledger authoritative. After a successful commit, `LocalChanged` signals an optional `LocalDriveBackup` worker. A single worker groups edits, creates a verified encrypted `.mfb`, and retains its file ID and digest for retry. An interrupted session triggers a fresh backup on reopening. `DriveArchive` checks the uploaded bytes before trimming only that setup’s history. Backup files use a separate namespace from Cloud Mode.
 
 Cloud Mode uses the same ledger rules and schema on a private in-memory SQLite connection. Each write transaction runs on a separate memory image. A synchronous callback publishes the encrypted candidate after validation. Readers see the prior confirmed version until the new candidate is verified and swapped in.
+
+The desktop holds an unconfirmed cloud edit encrypted in memory for retry. An empty marker records possible interruption for the next launch. Google handles browser passkeys. The optional Drive unlock shortcut uses Windows Hello for app-level consent and current-user DPAPI for the account-specific decryption key.
 
 The storage transport is scoped to a verified Google subject and Drive app data. A snapshot carries parent identifiers in authenticated metadata. Each writer checks current versions before and after an immutable upload. A competing branch requires explicit selection. There is no cross-account merge or central database. See [Google Drive](docs/GoogleDrive.md) for setup and limits.
 

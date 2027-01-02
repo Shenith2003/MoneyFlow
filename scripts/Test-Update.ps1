@@ -7,7 +7,7 @@ $version=([xml](Get-Content -Raw -LiteralPath "$root/Directory.Build.props")).Pr
 [void][Reflection.Assembly]::LoadFrom("$root/MoneyFlow.Infrastructure/bin/Release/net10.0/MoneyFlow.Infrastructure.dll")
 $bytes=[IO.File]::ReadAllBytes("$root/artifacts/MoneyFlow-update.txt")
 $release=[MoneyFlow.Infrastructure.ReleaseUpdate]::Parse($bytes)
-if ($release.Version.ToString() -ne $version -or !$release.IsNewer([version]'1.4.1') -or
+if ($release.Version.ToString() -ne $version -or !$release.IsNewer([version]'1.5.0') -or
     $release.IsNewer([version]$version) -or $release.IsNewer([version]'999.1.1')) { throw 'Version gating failed.' }
 $file=[IO.File]::OpenRead("$root/artifacts/$($release.InstallerName)")
 try { $release.VerifyInstaller($file) } finally { $file.Dispose() }

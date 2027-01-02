@@ -10,17 +10,17 @@ $msi=(Resolve-Path -LiteralPath $Installer).Path
 $source=(Resolve-Path -LiteralPath $SourceDirectory).Path
 $artifacts=(Resolve-Path -LiteralPath (Join-Path $root 'artifacts')).Path
 if (!$msi.StartsWith($artifacts+'\',[StringComparison]::OrdinalIgnoreCase)) { throw "Use a local MoneyFlow build in artifacts." }
-$product="{0A534A46-CEDD-429A-A40B-7BC754446245}"
+$product="{1919647F-C526-48DB-B8C1-032D799CE4DD}"
 $rcProduct="{77A69D7E-FE4D-424A-A270-9EFE9969B078}"
 $rcMsi=Join-Path $artifacts "MoneyFlow-1.1.0-rc.2-win-x64.msi"
 $rcDigest="b2fc553e00416f91536de38b6387a04b748822a11272de0d411cf59cfbe7e284"
 $previousVersion='1.1.0'
 if($UpgradeFromStable) {
     if($UpgradeFromRC2){ throw 'Select only one prior version.' }
-    $rcProduct="{E7188118-B2B5-4DCF-9E7D-90B4486484E4}"
-    $rcMsi=Join-Path $artifacts "MoneyFlow-1.4.1-win-x64.msi"
-    $rcDigest="DAE8130915219B66288333C2EC3A348505976876EBC0B549C0C00D2029913F40"
-    $previousVersion='1.4.1'
+    $rcProduct="{0A534A46-CEDD-429A-A40B-7BC754446245}"
+    $rcMsi=Join-Path $artifacts "MoneyFlow-1.5.0-win-x64.msi"
+    $rcDigest="6982D7BD566ED1713E40F101949BD7C058BE5834D8361FE5C61DF92F2B7A787E"
+    $previousVersion='1.5.0'
 }
 $upgradeTest=$UpgradeFromStable -or $UpgradeFromRC2
 $upgrade="{FE8BB45C-E93D-4875-B2B3-E0A280FF0205}"
@@ -58,7 +58,7 @@ function Test-MoneyFlowMsiMetadata([string]$Package,[string]$Code,[string]$Expec
         throw "Unexpected installer identity, version or scope in $Package."
     }
 }
-Test-MoneyFlowMsiMetadata $msi $product "1.5.0"
+Test-MoneyFlowMsiMetadata $msi $product "1.6.0"
 if ($upgradeTest) {
     Test-MoneyFlowPriorDigest
     Test-MoneyFlowMsiMetadata $rcMsi $rcProduct $previousVersion

@@ -27,6 +27,18 @@ The lock protects the MoneyFlow interface. On compatible Windows 11 devices you 
 
 For automatic backups, choose **Set schedule**, enter a passphrase and interval, then select **Enable and back up**. The first archive is created immediately. Future checks run only while MoneyFlow is open and unlocked. After downtime, the next check saves one snapshot if the interval has elapsed. The app retries a failed automatic backup after 15 minutes. Turning off the schedule removes its stored passphrase and leaves existing archives untouched. Maintain free space for a full database snapshot and archive verification.
 
+## Automatic Google Drive backups
+
+1. In your **local workspace** open **Backup & restore → Enable Drive backup**. Follow the [Google setup guide](GoogleDrive.md#connect-a-windows-profile) if needed. At an empty Drive workspace prompt, choose **Open existing local workspace**. You can back up without creating or migrating a cloud workspace.
+2. Check the displayed Google account. Enter a dedicated backup passphrase of at least 12 characters twice. Store it separately for recovery, then choose **Enable and back up**. This covers all local profiles and embedded receipts. Keep separate copies of externally linked files.
+3. Wait for **Backed up** and check **Last verified**. Each save queues a full encrypted archive. Several quick edits can share one upload. MoneyFlow downloads and checks it before confirming. The limit is 256 MiB per encrypted archive. Keep enough free space on this PC and in Drive.
+4. If offline, keep working locally. MoneyFlow retries while open and unlocked. **Back up now** requests an immediate attempt. At the close warning, choose **Yes** to finish and close, **No** to retry next time, or **Cancel** to stay open. Reopen the local workspace after an interruption and check the latest verification time.
+5. To recover on this or another PC, use the same client and Google account. In a local workspace choose **Backup & restore → Drive backups**, select a date and download to a new file. Verify the `.mfb` with its original backup passphrase. Follow **Restore** below to replace the workspace. A Google passkey or a Cloud Mode recovery key cannot open the archive.
+
+If authorization expires, choose **Reconnect Google** and sign in to the original account. For a setup error, first check your Windows profile and disk access. **Reset backup settings** removes unreadable settings and the saved passphrase from this PC. Keep the original passphrase for existing archives and enable backup again.
+
+MoneyFlow protects the saved backup passphrase and account settings with Windows DPAPI for this Windows user in the `DriveBackup` folder beside the database. The folder can also contain an encrypted archive awaiting verification. **Turn off** removes the saved backup configuration and discards a pending retry. Your local ledger and existing Drive copies remain. Each setup retains up to eight recent copies after successful cleanup. Enabling again starts a separate history. Keep an independent verified copy for long-term recovery.
+
 ## Restore
 
 1. Make sure this is the regular MoneyFlow window. A sample workspace is temporary. Close any external programs using the database.

@@ -24,9 +24,10 @@
 
 ## Get started
 
-**MoneyFlow 1.5.0** keeps your existing workspace local when you upgrade. You can use it offline or opt into encrypted Google Drive storage. Drive requires a [dedicated Desktop OAuth client](docs/GoogleDrive.md) and an authorized Google account. The installer contains no Google credentials.
+**MoneyFlow 1.6.0** keeps your existing local workspace on this PC. You can work offline. Optional Drive features require a [dedicated Desktop OAuth client](docs/GoogleDrive.md) and an authorized Google account. The installer contains no Google credentials.
 
-To transfer existing records, open your local workspace and choose **Settings → Cloud & account → Review migration** before creating a new Drive workspace. Keep a verified backup and store your recovery key separately.
+- **Back up this PC.** Choose **Backup & restore → Enable Drive backup**, check your account and save a separate backup passphrase. Each save queues an encrypted backup. Wait for **Backed up** or follow the close warning to retry later. [Recover a backup](docs/Backup.md#automatic-google-drive-backups)
+- **Work in Cloud Mode.** To move an existing ledger, use **Settings → Cloud & account → Review migration** before creating a blank Drive workspace. Keep your recovery key separately. Google manages browser passkeys. [Windows Hello](docs/WindowsHello.md#google-sign-in-and-drive-unlock) can unlock your encrypted Drive workspace on this PC.
 
 1. Open the [latest release](https://github.com/Shenith2003/MoneyFlow/releases/latest). Choose the **MSI** for a Start menu shortcut or the **ZIP** for a portable copy. Both include the .NET runtime.
 2. Compare the downloaded file’s SHA-256 digest with its entry in `SHA256SUMS.txt`. Follow the [installation guide](docs/Installation.md) to install or extract the app.
@@ -42,6 +43,8 @@ To transfer existing records, open your local workspace and choose **Settings �
 [නවතම අනුවාදය බාගන්න](https://github.com/Shenith2003/MoneyFlow/releases/latest). MoneyFlow විවෘත කර **සිංහල** තෝරන්න. පුද්ගලික හෝ ව්‍යාපාරික පැතිකඩක් සාදා පසුම්බියේ හෝ බැංකු ගිණුමේ දැනට ඇති මුදල ආරම්භක ශේෂය ලෙස ඇතුළත් කරන්න.
 
 කැටයකට මුදල් දැමූ විට **මුදල් මාරු** හරහා එය සටහන් කරන්න. පරිගණකය මාරු කිරීමට පෙර [උපස්ථයක් සාදා එය තහවුරු කරගන්න](docs/Backup.md). මුරපදය වෙනම ආරක්ෂිත තැනක තබාගන්න.
+
+මේ පරිගණකයේම වැඩ කරමින් Google Drive වෙත පිටපත් යවන්න **Backup & restore → Enable Drive backup** තෝරන්න. Google ගිණුම තහවුරු කර උපස්ථ මුරපදය ආරක්ෂිතව තබාගන්න. යෙදුම වසන විට උපස්ථය තවමත් තහවුරු වී නැත්නම් අනතුරු ඇඟවීමක් පෙන්වයි.
 
 ## Everyday money
 

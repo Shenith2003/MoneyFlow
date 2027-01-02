@@ -1,4 +1,12 @@
-# Windows Hello and the MoneyFlow app lock
+# Windows Hello, Google passkeys and the MoneyFlow app lock
+
+## Google sign-in and Drive unlock
+
+**Google account.** Choose **Manage Google passkeys ↗** to open [Google Account](https://myaccount.google.com/signinoptions/passkeys) in your browser. On a supported device, you can use Windows Hello with a Google passkey. When Google asks you to sign in, choose **Try another way → Use your passkey** if offered. Google controls the available methods and may reuse an existing session.
+
+**Encrypted Drive workspace.** In Cloud Mode, open **Backup & restore → Sign-in and Drive unlock → Enable Windows Hello**. Confirm the app lock if prompted. Enter your cloud passphrase or recovery key, then complete Windows verification. When reopening the workspace, choose **Yes** to use Hello or **No** to enter the passphrase or recovery key.
+
+This option saves a copy of the Drive recovery key protected by Windows DPAPI for this Windows user and Google account. MoneyFlow requests Windows verification before using it. Keep a separate recovery key or passphrase for a new PC or an unavailable device. Choose **Remove Hello unlock** or disconnect Google to remove this local copy. This setting is independent of the app lock and the passphrase for local `.mfb` backups.
 
 ## Enable the lock
 
@@ -27,4 +35,4 @@ MoneyFlow stores its app credential verifier and the Hello choice in the Windows
 
 Use an isolated test profile. Test Windows 10 fallback, Windows 11 with and without Hello configured, successful verification, cancelling, disabling Hello, changing credentials, submitting the first click after an idle interval, and closing the unlock prompt. Automated tests use a controlled consent adapter. They cannot verify an actual sensor or device policy.
 
-From the source checkout, run `./scripts/Check-WindowsHello.ps1` to check availability without a verification prompt. With a consenting user at the device, run `dotnet run --project tools/HelloProbe -c Release -- --interactive` to request one real Windows verification using the same desktop broker. The probe opens no ledger and does not change lock settings. Exit code zero means that Windows returned Verified. Cancellation or failure is a nonzero exit.
+From the source checkout, run `./scripts/Check-WindowsHello.ps1` to check availability without a verification prompt. With a consenting user at the device, run `dotnet run --project tools/HelloProbe -c Release -- --interactive` to request one real Windows verification using the same desktop broker. After verification the probe saves, unlocks and removes a synthetic Drive key in a temporary folder. It opens no ledger and leaves lock settings unchanged. Exit code zero means both verification and the key check succeeded.
