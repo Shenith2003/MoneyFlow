@@ -2,6 +2,23 @@
 
 ## Google Drive development
 
+### 1.5.0 preview verification
+
+The local Windows x64 preview was packaged from [7126994](https://github.com/Shenith2003/MoneyFlow/commit/7126994476ec5976e20c8204616f17d53f538c63). GitHub Latest and the existing Windows installation remain on 1.4.1. The preview has no bundled client credentials, published release or live Google acceptance result.
+
+| Check | Observed result |
+| --- | --- |
+| Windows 11 x64 Release | 345 tests passed, zero failures, skips, build warnings or errors |
+| Cloud | 55 focused tests passed. Synthetic OAuth loopback and Drive HTTP responses covered sign-in, subject isolation, encrypted migration, a lost upload acknowledgement, quota failures, concurrent changes, retention and recovery |
+| Desktop | Both language variants passed 17 pages, 22 reports, 136 simulated display layouts and 28 dialog cancellations. A memory-only test posted 12.34 against 50.00 and reopened the remote sample at 37.66 |
+| Accounting and recovery | The interrupted local write rolled back to 2 journals. The retry left 6 journals, 5 receipts, one cash count and 94,000 minor units. No duplicated entries. Both archives restored |
+| Package | All 18 files extracted from the signed MSI and ZIP matched. Separate installer identities exercised fresh setup, upgrades from 1.4.1 and RC2, repair, downgrade rejection and removal |
+| Defensive checks | Pinned self-signed signatures, timestamps and update checks passed. Defender reported no detections for the MSI, EXE or ZIP. NuGet reported no known vulnerable direct or transitive dependencies across five projects |
+
+The [Google Console setup and live checklist](docs/GoogleDrive.md) require a dedicated client, consent and a test account. No paid service was enabled. The tests do not establish live Google interoperability, clean Windows 10 or 11 compatibility, hardware power-loss behavior or independent financial and security assurance.
+
+### Development checks
+
 - An additional test through the real HTTP transport with a simulated Google endpoint reproduced a first-save naming mismatch. The initial snapshot now uses a single zero in the hex-only namespace. Initial creation, later saves and a second client's recovery passed through the same transport. All 55 focused tests passed. The authenticated snapshot context also covers the salt when using a recovery key.
 
 - The 1.5.0 preview adds the Google setup screen, encrypted migration with a separate consent step, save verification, version selection, recovery, encrypted export and device switching. Existing local workspaces stay separate. The 54 focused cloud tests passed, including a same-parent write race, retry after lost confirmation, retention and cross-account export rejection.
