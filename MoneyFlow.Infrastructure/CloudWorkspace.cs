@@ -26,6 +26,9 @@ public sealed record CloudReview(int Profiles, int Accounts, long Journals, stri
 public sealed class CloudWorkspace : IDisposable
 {
     const int Retention = 8;
+    // Transport filenames admit only hex digits and hyphens after mf-v1-.
+    // A single zero cannot collide with a 32-character parent identifier.
+    const string Initial = "0";
     const string RecoveryPrefix = "MFKEY1-";
     const string Invalid = "Cannot open the cloud copy. Check the account, passphrase or recovery key.";
     readonly ICloudDrive drive;
@@ -65,7 +68,7 @@ public sealed class CloudWorkspace : IDisposable
     {
         Require(name.StartsWith(prefix,StringComparison.Ordinal));
         var tail=name[prefix.Length..];
-        if (tail=="root") return [];
+        if (tail==Initial) return [];
         var ids=tail.Split('-');
         Require(ids.Length<=12 && ids.All(x=>x.Length==32 && x.All(char.IsAsciiHexDigit)));
         return ids;
@@ -82,7 +85,8 @@ public sealed class CloudWorkspace : IDisposable
         return heads;
     }
     static string[] Ids(IEnumerable<CloudFile> files)=>files.Select(f=>f.Id).Order(StringComparer.Ordinal).ToArray();
-    byte[] Context(string id,string name) => Encoding.UTF8.GetBytes("MoneyFlow/drive/v1\n"+id+"\n"+name);
+    static byte[] Context(string id,string name,ReadOnlySpan<byte> salt) =>
+        Encoding.UTF8.GetBytes("MoneyFlow/drive/v1\n"+id+"\n"+name+"\n"+Convert.ToHexString(salt));
 
     // The 16-byte salt is public. The secret and recovery key never leave memory.
     // Every retry sends identical sealed bytes to the same generated Drive ID.
@@ -105,7 +109,7 @@ public sealed class CloudWorkspace : IDisposable
         salt!.CopyTo(blob,0);
         RandomNumberGenerator.Fill(blob.AsSpan(16,12));
         using var aes=new AesGcm(key!,16);
-        aes.Encrypt(blob.AsSpan(16,12),image,blob.AsSpan(44),blob.AsSpan(28,16),Context(id,name));
+        aes.Encrypt(blob.AsSpan(16,12),image,blob.AsSpan(44),blob.AsSpan(28,16),Context(id,name,blob.AsSpan(0,16)));
         return blob;
     }
     byte[] Unseal(byte[] blob,string id,string name,string? password=null)
@@ -119,7 +123,7 @@ public sealed class CloudWorkspace : IDisposable
         {
             if (password is null) Require(incoming.AsSpan().SequenceEqual(salt));
             using var aes=new AesGcm(secret,16);
-            aes.Decrypt(blob.AsSpan(16,12),blob.AsSpan(44),blob.AsSpan(28,16),clear,Context(id,name));
+            aes.Decrypt(blob.AsSpan(16,12),blob.AsSpan(44),blob.AsSpan(28,16),clear,Context(id,name,incoming));
             if (password!=null)
             {
                 if (key!=null) CryptographicOperations.ZeroMemory(key);
@@ -204,7 +208,7 @@ public sealed class CloudWorkspace : IDisposable
         if (key==null || expected.Length>12) throw Conflict();
         var before=Heads(await VersionsAsync(ct).ConfigureAwait(false));
         if (!Ids(before).SequenceEqual(expected)) throw Conflict();
-        var name=prefix+(expected.Length==0 ? "root" : string.Join("-",expected.Select(Token)));
+        var name=prefix+(expected.Length==0 ? Initial : string.Join("-",expected.Select(Token)));
         var id=await drive.GenerateIdAsync(ct).ConfigureAwait(false);
         using (var preview=Ledger.CreateMemory(image))
             pending=new(id,name,Seal(image,id,name),SHA256.HashData(image),expected,CloudReview.Inspect(preview));
@@ -293,11 +297,11 @@ public sealed class CloudWorkspace : IDisposable
 
     // Portable user-requested export, still bound to this Google identity.
     // Explicit export uses the same format with an independent random nonce.
-    public byte[] ExportEncrypted(byte[] image) => Seal(image,"export",prefix+"root");
+    public byte[] ExportEncrypted(byte[] image) => Seal(image,"export",prefix+Initial);
     public Ledger ReadExport(byte[] bytes,string password)
     {
         using var separate=new CloudWorkspace(drive,subjectValue);
-        var clear=separate.Unseal(bytes,"export",prefix+"root",password);
+        var clear=separate.Unseal(bytes,"export",prefix+Initial,password);
         try { return Ledger.CreateMemory(clear); }
         finally { CryptographicOperations.ZeroMemory(clear); }
     }

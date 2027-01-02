@@ -32,6 +32,50 @@ public sealed class GoogleDriveTests
 
     static GoogleDrive Drive(HttpClient http) => new(_ => Task.FromResult(Marker), http);
 
+    [Fact]
+    public async Task ActualTransportAndCloudCodecAgreeOnFirstSaveLaterRevisionsAndRecovery()
+    {
+        // Use the real transport, serializer, encryption and ledger together.
+        // The only replacement is the final HTTP handler.
+        var files = new Dictionary<string,(string Name,byte[] Data)>();
+        var allocated = 0;
+        using var client = new HttpClient(new Handler(async request =>
+        {
+            var url = request.RequestUri!;
+            if (url.AbsolutePath.EndsWith("/generateIds"))
+                return Json(new { ids = new[] { "id_" + ++allocated } });
+            if (request.Method == HttpMethod.Post)
+            {
+                var parts = Assert.IsType<MultipartContent>(request.Content).ToArray();
+                using var meta = JsonDocument.Parse(await parts[0].ReadAsByteArrayAsync());
+                var id = meta.RootElement.GetProperty("id").GetString()!;
+                var name = meta.RootElement.GetProperty("name").GetString()!;
+                Assert.Equal("appDataFolder",meta.RootElement.GetProperty("parents")[0].GetString());
+                var data = (await parts[1].ReadAsByteArrayAsync()).ToArray();
+                Assert.True(data.AsSpan().IndexOf(Encoding.UTF8.GetBytes("synthetic-savings")) < 0);
+                files.Add(id,(name,data));
+                return Json(FileRow(id,name,body:data));
+            }
+            if (url.AbsolutePath.EndsWith("/files"))
+                return Json(new { files = files.Select(p=>FileRow(p.Key,p.Value.Name,body:p.Value.Data)).ToArray() });
+            var file = url.Segments.Last();
+            var stored = files[file];
+            return url.Query.Contains("alt=media")
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(stored.Data) }
+                : Json(FileRow(file,stored.Name,body:stored.Data));
+        }));
+        using var session = new CloudWorkspace(Drive(client),"person");
+        using var ledger = await session.OpenAsync("sample passphrase",default);
+        ledger.CommitCloud = bytes=>session.SaveAsync(bytes,default).GetAwaiter().GetResult();
+        var p = ledger.CreateProfile("synthetic-savings",false);
+        ledger.CreateAccount(new("Wallet",MoneyFlow.Domain.AccountKind.Wallet,p,Created:DateTime.Today),123_456);
+        Assert.Equal(3,files.Count);
+        using var second = new CloudWorkspace(Drive(client),"person");
+        using var restored = await second.OpenExistingAsync(session.RecoveryKey,default);
+        Assert.Equal(123_456,Assert.Single(restored.Accounts()).Balance);
+        Assert.Equal("synthetic-savings",Assert.Single(restored.Profiles()).Name);
+    }
+
     static HttpResponseMessage Json(object body, int status = 200) => new((HttpStatusCode)status)
     {
         Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")

@@ -2,6 +2,8 @@
 
 ## Google Drive development
 
+- An additional test through the real HTTP transport with a simulated Google endpoint reproduced a first-save naming mismatch. The initial snapshot now uses a single zero in the hex-only namespace. Initial creation, later saves and a second client's recovery passed through the same transport. All 55 focused tests passed. The authenticated snapshot context also covers the salt when using a recovery key.
+
 - The 1.5.0 preview adds the Google setup screen, encrypted migration with a separate consent step, save verification, version selection, recovery, encrypted export and device switching. Existing local workspaces stay separate. The 54 focused cloud tests passed, including a same-parent write race, retry after lost confirmation, retention and cross-account export rejection.
 - A Windows 11 WPF test posted an expense through the in-memory publication callback, reopened the simulated remote copy and verified the wallet total. The English and Sinhala sign-in screens were inspected. The regular desktop checks also passed. No real Google project or test account was supplied. The preview has no public release approval.
 
