@@ -28,7 +28,7 @@ public sealed class GoogleAccountTests : IDisposable
     string reportedSubject = Subject;
     bool verified = true;
     string grant = "openid https://www.googleapis.com/auth/userinfo.email "+Scope;
-    bool offline, deny, partial, refuseRevocation;
+    bool offline, deny, partial, refuseRevocation, invalidGrant;
 
     public GoogleAccountTests() => http = new(new Handler(RespondAsync));
     public void Dispose()
@@ -111,6 +111,33 @@ public sealed class GoogleAccountTests : IDisposable
         Assert.True(second.Configured);
         Assert.Single(folder.GetFiles());
         await Assert.ThrowsAsync<InvalidOperationException>(()=>client.AccessTokenAsync(ct));
+    }
+
+    [Fact]
+    public async Task LongLivedGrantRefreshesAfterAWeekAndRestartWithoutInteractiveConsent()
+    {
+        var ct = limit.Token;
+        var client = Configured();
+        var id = await client.ConnectAsync(ct);
+        await callback;
+
+        clock.Now = clock.Now.AddDays(8);
+        Assert.Equal(bearer,await client.GetAccessTokenAsync(id.Subject,ct));
+        Assert.Equal((1,1,0),(initial,renewal,revoke));
+
+        clock.Now = clock.Now.AddDays(27);
+        var restarted = new GoogleAccount(folder.FullName,http,_=>Assert.Fail("Unexpected sign-in"),clock);
+        Assert.Equal(id,await restarted.ResumeAsync(ct));
+        Assert.Equal(bearer,await restarted.GetAccessTokenAsync(id.Subject,ct));
+        Assert.Equal((1,2,0),(initial,renewal,revoke));
+
+        // Google can still revoke a production grant. Never return a stale bearer on rejection.
+        clock.Now = clock.Now.AddHours(2);
+        invalidGrant = true;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(()=>restarted.GetAccessTokenAsync(id.Subject,ct));
+        Assert.Contains("reconnect",error.Message);
+        Assert.DoesNotContain(refresh,error.ToString());
+        Assert.Equal((1,3,0),(initial,renewal,revoke));
     }
 
     [Fact]
@@ -252,6 +279,11 @@ public sealed class GoogleAccountTests : IDisposable
                     renewal++;
                     Assert.Equal("refresh_token",fields["grant_type"]);
                     Assert.Equal(refresh,fields["refresh_token"]);
+                    if (invalidGrant)
+                        return new(HttpStatusCode.BadRequest)
+                        {
+                            Content = new StringContent("{\"error\":\"invalid_grant\"}",Encoding.UTF8,"application/json")
+                        };
                 }
                 return Json(result);
             case "https://openidconnect.googleapis.com/v1/userinfo":

@@ -2,6 +2,8 @@
 
 ## Google OAuth publishing
 
+All 348 tests passed in the Windows Debug build, including 15 Google account checks. A synthetic test advances the clock to days 8 and 35, refreshes a valid grant across restart without interactive consent, and rejects a subsequent `invalid_grant` response. The simulated dates test MoneyFlow's behavior. Actual grant lifetimes are controlled by Google.
+
 Google Auth Platform reports **External / In production**. Verification Center requires no data access review for the current scopes. Google Search Console verified the MoneyFlow homepage URL prefix via its HTML tag. The first automated brand check could not yet confirm ownership. Google requested a 24-hour wait before re-verification. Publishing the verified name on the consent screen remains pending. This is separate from the production audience setting.
 
 GitHub Pages serves both pages and all three assets over HTTPS. Google Auth Platform saved the homepage, privacy link and the authorized host `shenith2003.github.io`. Preserve the public Search Console ownership tag in the homepage head across deployments.
