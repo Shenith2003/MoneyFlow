@@ -2,6 +2,14 @@
 
 ## MoneyFlow 1.5.0
 
+### Published Stable
+
+[MoneyFlow 1.5.0 for Windows x64](https://github.com/Shenith2003/MoneyFlow/releases/tag/v1.5.0) was published as GitHub Latest from [18a9689](https://github.com/Shenith2003/MoneyFlow/commit/18a96897388c147db24f5e3263ceaa8cdd257fa6). The tag matches the executable's build commit. GitHub's sizes and SHA-256 digests matched all five uploaded assets. The production updater verified the signed feed and downloaded and verified the complete MSI.
+
+- The pinned self-signed certificate and DigiCert timestamps verified for the MSI and EXE. Windows does not trust the certificate chain by default. Microsoft Defender reported no detections in the MSI, EXE or ZIP. Both the signed MSI and ZIP contained the same 18 files as the release folder.
+- Separate test installer identities passed fresh installation, upgrades from 1.4.1 and RC2, custom location, downgrade rejection, repair, Start menu and uninstall checks. The installer rejected four protected paths covering data and cloud settings roots and subfolders.
+- The in-place upgrade from 1.4.1 preserved the existing program location and the file names, sizes and modification times under the local data and cloud settings folders. All 18 installed files matched, along with the MSI registration and shortcut. The installed executable passed the isolated English and Sinhala sample checks across 17 pages, 22 reports and 136 simulated layouts. No live ledger was opened or migrated.
+
 ### 1.5.0 release checks
 
 - The Windows 11 x64 Release build passed 347 tests with zero failures, skips, warnings or errors. Two new synthetic tests cover migration of a discounted bill, credit carryover after a lost acknowledgement, and account-bound export recovery into a new encrypted workspace.
