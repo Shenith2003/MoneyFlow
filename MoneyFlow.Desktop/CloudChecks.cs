@@ -13,13 +13,18 @@ public partial class MainWindow
     // --smoke only. No Google client, token, cloud preferences or network.
     sealed class SmokeDrive : ICloudDrive
     {
+        public bool Offline, LoseAck;
+        public int Creates;
         readonly Dictionary<string,(CloudFile File,byte[] Data)> files=new();
         public Task<string> GenerateIdAsync(CancellationToken ct) => Task.FromResult(Guid.NewGuid().ToString("N"));
         public Task<IReadOnlyList<CloudFile>> ListAsync(CancellationToken ct) =>
+            Offline ? throw new DriveException(DriveFailure.Offline) :
             Task.FromResult<IReadOnlyList<CloudFile>>(files.Values.Select(i=>i.File).ToArray());
         public Task CreateAsync(string id,string name,byte[] content,CancellationToken ct)
         {
             files.Add(id,(new(id,name,content.Length,DateTimeOffset.UtcNow),content.ToArray()));
+            Creates++;
+            if(LoseAck)throw new DriveException(DriveFailure.Offline);
             return Task.CompletedTask;
         }
         public Task<byte[]> DownloadAsync(string id,CancellationToken ct) => Task.FromResult(files[id].Data.ToArray());
@@ -57,6 +62,26 @@ public partial class MainWindow
                 using var again=await remote.OpenExistingAsync(passphrase,default);
                 if(again.Accounts().Single().Balance!=3766 || again.History().Count!=2 || File.Exists(path))
                     throw new InvalidOperationException("Cloud posting or in-memory isolation failed.");
+                long balance=3766;
+                foreach(var lost in new[]{false,true})
+                {
+                    int before=drive.Creates;
+                    drive.Offline=!lost;
+                    drive.LoseAck=lost;
+                    try { memory.Post(new(Kind.Expense,account,100,DateTime.Now,Category:"Sample")); }
+                    catch(InvalidOperationException) when(window.CloudSavePending) { }
+                    if(!window.CloudSavePending || !File.Exists(CloudMarker(path)) ||
+                        store.Pending!=lost || memory.Accounts().Single().Balance!=balance)
+                        throw new InvalidOperationException("Unconfirmed edit escaped close protection.");
+                    drive.LoseAck=drive.Offline=false;
+                    window.retryCloudAt=0;
+                    await window.RetryCloudSaveAsync();
+                    await window.pageReady;
+                    balance-=100;
+                    if(window.CloudSavePending || File.Exists(CloudMarker(path)) || drive.Creates!=before+1 ||
+                        window.requiresSync || memory.Accounts().Single().Balance!=balance)
+                        throw new InvalidOperationException("Cloud retry did not confirm exactly one posting.");
+                }
                 foreach(var si in new[]{false,true})
                 {
                     window.vm.Sinhala=si;
@@ -71,7 +96,7 @@ public partial class MainWindow
                     encoder.Save(output);
                 }
             }
-            finally { window.Close(); }
+            finally { window.cloudClosed=true;window.Close(); }
         }
         finally { testDir.Delete(true); }
     }

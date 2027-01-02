@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 • Automatic Drive backup and Windows Hello
+
+- Keep working locally and opt in to encrypted Drive backups after each save. MoneyFlow verifies uploads, retries interrupted backups and keeps up to eight recent archives per setup after cleanup.
+- Check the latest verified backup, download an encrypted archive or reconnect the same Google account in Backup & restore. Closing with an unconfirmed backup brings up a warning.
+- Cloud Mode retries temporary failures while open and warns on restart if the last save was interrupted. Google manages passkeys in your browser. Windows Hello can unlock an existing Drive workspace on a supported Windows 11 device after setup.
+
 ## 1.5.0 • Google Drive
 
 - Choose encrypted Google Drive storage on first run. Existing local workspaces stay local until you explicitly choose a different mode.

@@ -28,7 +28,7 @@ public partial class MainWindow
     }
 
     CloudAccess? cloud;
-    bool requiresSync;
+    volatile bool requiresSync;
     string syncProblem="";
     bool checkingDrive;
 
@@ -38,7 +38,7 @@ public partial class MainWindow
         {
             using var timer=new CancellationTokenSource(TimeSpan.FromMinutes(5));
             try { return work(timer.Token).GetAwaiter().GetResult(); }
-            catch(OperationCanceledException) { throw new IOException(Tr("Operation cancelled or timed out. Check Drive before retrying.",
+            catch(OperationCanceledException) { throw new TimeoutException(Tr("Operation cancelled or timed out. Check Drive before retrying.",
                 "ක්‍රියාව නතර විය හෝ කාලය ඉකුත් විය. නැවත උත්සාහයට පෙර Drive බලන්න.")); }
         }
         return Dispatcher.CheckAccess() ? UtilityWork(title,Run) : Run();
@@ -50,7 +50,7 @@ public partial class MainWindow
             "Drive ඉඩ හෝ ඉල්ලීම් සීමාව ඉක්මවා ඇත. ඉඩ බලන්න හෝ පසුව උත්සාහ කරන්න."),
         DriveException {Failure:DriveFailure.Conflict} => Tr("A newer or competing copy exists. Sync now or reopen to review versions.",
             "නව හෝ ගැටෙන පිටපතක් ඇත. සමමුහුර්ත කරන්න හෝ නැවත විවෘත කර පිටපත් සසඳන්න."),
-        DriveException {Failure:DriveFailure.Authorization} => Tr("Disconnect and sign in to Google again.","විසන්ධි කර නැවත Google ගිණුමට පිවිසෙන්න."),
+        DriveException {Failure:DriveFailure.Authorization} => Tr("Reconnect the original Google account.","මුල් Google ගිණුම නැවත සම්බන්ධ කරන්න."),
         HttpRequestException or DriveException {Failure:DriveFailure.Offline} =>
             Tr("Google Drive is offline. Check your connection.","Google Drive සම්බන්ධතාවය පරීක්ෂා කරන්න."),
         InvalidDataException => Tr("Could not verify this copy. Check the Google account, passphrase or recovery key.",
@@ -97,8 +97,8 @@ public partial class MainWindow
                 auth.Configured ? Tr("MoneyFlow client ready","MoneyFlow සම්බන්ධතාවය සූදානම්") :
                 Tr("Set up this PC","මෙම පරිගණකය සකසන්න"),18,Ink,FontWeights.SemiBold);
             var pane=Stack(status,Txt(auth.Configured ?
-                Tr("Only MoneyFlow’s hidden folder and your identity are requested. Your Google password stays in your browser.",
-                   "MoneyFlow සඳහා වෙන් කළ ෆෝල්ඩරය හා ඔබේ අනන්‍යතාවය පමණක් ඉල්ලයි. Google මුරපදය බ්‍රවුසරයේ පමණක් භාවිත කරන්න.") :
+                Tr("Google opens in your browser. For a passkey, choose Try another way → Use your passkey when Google asks you to sign in.",
+                   "Google පිවිසීමේදී බ්‍රවුසරයේ Try another way → Use your passkey තෝරා ඔබේ passkey එක භාවිත කරන්න.") :
                 Tr("Import the Desktop client JSON for your dedicated MoneyFlow project. Follow the Google Drive guide in the program folder.",
                    "MoneyFlow සඳහා සැකසූ Desktop client JSON තෝරන්න. වැඩසටහන් ෆෝල්ඩරයේ Google Drive උපදෙස් බලන්න."),14,Muted));
             if(auth.Configured)
@@ -112,6 +112,7 @@ public partial class MainWindow
                     catch(Exception ex){ Info(FailureText(ex)); }
                     finally { if(access==null && !local) Render(); }
                 },true)],12,0);
+            if(auth.Configured && smokeFolder==null) Append(pane,[PasskeyButton()],8,0);
             if(auth.Connected)
                 Append(pane,[Btn(Tr("Recover a Drive version","Drive පිටපතක් ප්‍රතිසාධනය කරන්න"),()=>
                 {
@@ -199,6 +200,7 @@ public partial class MainWindow
         var protection=Path.Combine(location,"cloud-session");
         var ticket=VerifyStartupLock(protection);
         if(ticket==null) return null;
+        WarnInterruptedCloudSave(protection);
         var drive=new GoogleDrive(ct=>auth.GetAccessTokenAsync(who.Subject,ct));
         var store=new CloudWorkspace(drive,who.Subject);
         Ledger? opened=null;
@@ -222,8 +224,8 @@ public partial class MainWindow
                     Tr("Create a separate empty Drive workspace","Drive හි වෙනම හිස් ගිණුමක් සාදන්න")});
                 if(!Dialog(Tr("Your Drive workspace is empty","Drive හි තවම ගිණුම් දත්ත නැහැ"),
                     Stack(Pill(who.Email),
-                        Txt(Tr("To copy your local records, open the local workspace and choose Settings → Cloud & account → Review migration.",
-                            "දේශීය දත්ත පිටපත් කිරීමට දේශීය ගිණුම විවෘත කර සැකසුම් → වලාකුළ හා ගිණුම → දත්ත මාරුව බලන්න තෝරන්න.")),
+                        Txt(Tr("For automatic Drive backups, open your local workspace and choose Backup & restore → Enable Drive backup. To switch to cloud storage, use Settings → Review migration. Backups stay separate.",
+                            "ස්වයංක්‍රීය උපස්ථ සඳහා දේශීය ගිණුම විවෘත කර උපස්ථ හා ප්‍රතිසාධනය → Drive උපස්ථ සක්‍රිය කරන්න තෝරන්න. වලාකුළට මාරු වීමට සැකසුම් → දත්ත මාරුව බලන්න තෝරන්න. උපස්ථ වෙනම පවතී.")),
                         Txt(Tr("Creating a separate workspace here prevents later migration to this Google account. The local records stay on this PC.",
                             "මෙහි වෙනම ගිණුමක් සෑදූ පසු මෙම Google ගිණුමට දේශීය දත්ත මාරු කළ නොහැක. මුල් දත්ත මෙම පරිගණකයේ පවතී."),14,Bad),
                         Field(Tr("Choose how to continue","ඉදිරියට යන ආකාරය තෝරන්න"),choice)),
@@ -238,7 +240,7 @@ public partial class MainWindow
             {
                 if(heads.Length>1) Info(Tr("Two devices saved different versions. Compare them and explicitly choose the version to keep as current. Previous versions remain in history.",
                     "උපාංග දෙකක වෙනස් පිටපත් ඇත. ඒවා සසඳා වත්මන් පිටපත තෝරන්න. කලින් පිටපත් ඉතිහාසයේ පවතී."));
-                opened=ChooseRevision(store,versions,who.Email);
+                opened=ChooseRevision(store,versions,who.Email,protection);
                 if(opened==null) return null;
             }
             else
@@ -247,7 +249,13 @@ public partial class MainWindow
                     Tr("Set up encrypted MoneyFlow storage in this Google account? Keep your passphrase and recovery key separately.",
                     "මෙම Google ගිණුමේ සංකේතනය කළ MoneyFlow ගබඩාව සකසන්නද? මුරපදය හා යතුර වෙනම සුරකින්න.") :
                     Tr("Open the encrypted workspace for this account?","මෙම ගිණුමේ සංකේතනය කළ දත්ත විවෘත කරන්නද?")))) return null;
-                var secret=AskCloudSecret(heads.Length==0);
+                var shortcut=new DriveUnlock(CloudSettings,who.Subject);
+                var useHello=heads.Length==1 && shortcut.Enabled && Confirm(
+                    Tr("Use Windows Hello to unlock Drive on this PC? Choose No to enter your passphrase or recovery key.",
+                        "Windows Hello මඟින් Drive විවෘත කරන්නද? මුරපදය හෝ යතුර ඇතුළු කිරීමට No තෝරන්න."));
+                var secret=useHello?ReadHelloKey(shortcut):null;
+                var usingKey=secret!=null;
+                secret??=AskCloudSecret(heads.Length==0);
                 if(secret==null || locked) return null;
                 if(migrate!=null)
                 {
@@ -261,14 +269,27 @@ public partial class MainWindow
                             Txt(Tr("Copy all profiles, embedded receipts, settings and journals to this private Drive. The original local workspace and its backups stay unchanged. External files are not copied.",
                                 "සියලු පැතිකඩ, ඇතුළත් රිසිට්පත්, සැකසුම් සහ ගනුදෙනු මෙම Drive එකට පිටපත් කරයි. මුල් දේශීය ගොනු හා උපස්ථ වෙනස් නොවේ. බාහිර ගොනු පිටපත් නොවේ."),14,Muted)),
                             ()=>{},Tr("Encrypt & migrate","සංකේතනය කර මාරු කරන්න"),610) || locked) return null;
-                        opened=Remote(SavingDrive,ct=>store.MigrateAsync(image,secret,ct));
+                        opened=PublishToDrive(protection,()=>Remote(SavingDrive,ct=>store.MigrateAsync(image,secret,ct)));
                         if(CloudReview.Inspect(opened)!=counts)throw new InvalidDataException();
                         Info(Tr("Drive restore verified. All counts, balances and the snapshot checksum agree. Your original is unchanged.",
                             "නැවත ලබාගත් පිටපතේ ගණන්, ශේෂ හා පරීක්ෂණ අගය ගැළපේ. මුල් පිටපත වෙනස් වී නැහැ."));
                     }
                     finally { CryptographicOperations.ZeroMemory(image); }
                 }
-                else opened=Remote(CheckingDrive,ct=>heads.Length==0 ? store.OpenAsync(secret,ct) : store.OpenExistingAsync(secret,ct));
+                else if(heads.Length==0)
+                    opened=PublishToDrive(protection,()=>Remote(SavingDrive,ct=>store.OpenAsync(secret,ct)));
+                else
+                {
+                    try { opened=Remote(CheckingDrive,ct=>store.OpenExistingAsync(secret,ct)); }
+                    catch(InvalidDataException) when(usingKey)
+                    {
+                        Info(Tr("The saved key could not unlock this version. Enter your passphrase or recovery key.",
+                            "සුරැකි යතුරෙන් මෙම පිටපත විවෘත කළ නොහැක. මුරපදය හෝ යතුර ඇතුළු කරන්න."));
+                        secret=AskCloudSecret(false);
+                        if(secret==null || locked)return null;
+                        opened=Remote(CheckingDrive,ct=>store.OpenExistingAsync(secret,ct));
+                    }
+                }
                 if(heads.Length==0 && !locked) ShowRecovery(store);
             }
             RememberDrive(true);
@@ -291,7 +312,7 @@ public partial class MainWindow
         finally { value.Clear(); }
     }
 
-    Ledger? ChooseRevision(CloudWorkspace store,IReadOnlyList<CloudFile> files,string email)
+    Ledger? ChooseRevision(CloudWorkspace store,IReadOnlyList<CloudFile> files,string email,string protection)
     {
         var heads=store.Heads(files);
         var picker=Pick(files.Select((f,i)=>$"{i+1}   ·   {f.Created.LocalDateTime:g}   ·   {f.Size/1048576d:N2} MiB"+
@@ -318,39 +339,29 @@ public partial class MainWindow
                 if(selected==null) throw new ArgumentException(Tr("Preview this version first.","පළමුව පිටපත බලන්න."));
                 RequireConsent(Tr("Use this version for the entire account?","මෙම පිටපත මුළු ගිණුමටම යොදන්නද?"));
             },Tr("Restore as new version","නව පිටපතක් ලෙස යොදන්න"),660) || locked) return null;
-        return Remote(SavingDrive,ct=>store.RestoreAsync(selected!,heads,secret!,ct));
+        return PublishToDrive(protection,()=>Remote(SavingDrive,ct=>store.RestoreAsync(selected!,heads,secret!,ct)));
     }
 
     internal void AttachCloud(CloudAccess access)
     {
         cloud=access;
         Title="MoneyFlow  ·  Google Drive";
-        Db.CommitCloud=image=>
-        {
-            if (requiresSync || access.Store.Pending) throw new InvalidOperationException(
-                Tr("Not saved. Use Sync now before editing again.","සුරැකී නැහැ. නැවත වෙනස් කිරීමට පෙර සමමුහුර්ත කරන්න."));
-            try
-            {
-                Remote(SavingDrive,async ct=>{await access.Store.SaveAsync(image,ct);return true;});
-                syncProblem="";
-            }
-            catch(Exception ex)
-            {
-                requiresSync=true;
-                syncProblem=FailureText(ex);
-                throw new InvalidOperationException(Tr("Save unconfirmed. Use Sync now before re-entering this change. ",
-                    "සුරැකීම තහවුරු වී නැහැ. නැවත සටහන් කිරීමට පෙර සමමුහුර්ත කරන්න. ")+syncProblem);
-            }
-        };
+        Db.CommitCloud=image=>SaveCloudEdit(access,image);
+        var retry=new DispatcherTimer(DispatcherPriority.Background) { Interval=TimeSpan.FromSeconds(5) };
+        retry.Tick+=async (_,_)=>await RetryCloudSaveAsync();
+        if(!smoke) retry.Start();
         var watch=new DispatcherTimer(DispatcherPriority.Background) { Interval=TimeSpan.FromMinutes(2) };
         watch.Tick+=async (_,_)=>{
-            if(!IsActive || busy || locked || checkingDrive || requiresSync || OwnedWindows.Count>0 || !IsVisible)return;
+            if(!IsActive || busy || locked || checkingDrive || requiresSync || CloudSavePending || OwnedWindows.Count>0 || !IsVisible)return;
+            var version=access.Store.LastVerified;
             checkingDrive=true;
             try
             {
                 using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(40));
                 var same=await access.Store.UpToDateAsync(timeout.Token);
-                if(!same && IsVisible && !busy && !locked)
+                if(cloudClosed || busy || requiresSync || CloudSavePending || version!=access.Store.LastVerified)return;
+                if(same) syncProblem="";
+                else if(IsVisible && !locked)
                 {
                     requiresSync=true;
                     syncProblem=Tr("A different version is on Drive. Sync before editing.","Drive හි වෙනස් පිටපතක් ඇත. සංස්කරණයට පෙර සමමුහුර්ත කරන්න.");
@@ -359,16 +370,19 @@ public partial class MainWindow
                         (vm.Page=="Dashboard" || Confirm(syncProblem+"\n\n"+Tr("Load now?","දැන් ලබාගන්නද?")))) SyncDrive();
                 }
             }
-            catch(Exception ex) { syncProblem=FailureText(ex); }
-            finally { checkingDrive=false; }
+            catch(Exception ex) { if(!requiresSync && !CloudSavePending)syncProblem=FailureText(ex); }
+            finally { checkingDrive=false; UpdateCloudStatus(); }
         };
-        watch.Start();
-        Closing+=(_,e)=>{
-            if(busy) { e.Cancel=true;return; }
-            if(access.Store.Pending && !Confirm(Tr("An upload is unconfirmed. Closing discards the in-memory retry. Check Drive when reopening. Close anyway?",
-               "උඩුගත කිරීම තහවුරු වී නැහැ. වසා දැමුවොත් නැවත යැවීමේ පිටපත නැතිවේ. නැවත විවෘත කර Drive බලන්න. වසන්නද?"))) e.Cancel=true;
+        if(!smoke) watch.Start();
+        Closing+=CloudClosing;
+        Closed+=(_,_)=>{
+            cloudClosed=true;
+            watch.Stop();retry.Stop();
+            retryCancellation?.Cancel();
+            verifiedCloudEdit?.Dispose();
+            access.Store.Dispose();Db.Dispose();
+            queuedCloudEdit=null;
         };
-        Closed+=(_,_)=>{watch.Stop();access.Store.Dispose();Db.Dispose();};
     }
 
     void AdoptCloud(Ledger copy)
@@ -381,16 +395,16 @@ public partial class MainWindow
     }
     void SyncDrive()
     {
-        if(cloud==null || locked || busy)return;
+        if(cloud==null || locked || busy || retryingCloudSave)return;
         try
         {
-            using var next=Remote(CheckingDrive,cloud.Store.SyncAsync);
-            AdoptCloud(next);
+            verifiedCloudEdit??=Remote(CheckingDrive,ct=>ResumeCloudSaveAsync(cloud,ct));
+            ApplyVerifiedEdit(cloud);
             Info(Tr("Drive copy verified and loaded.","Drive පිටපත තහවුරු කර විවෘත කළා."));
         }
         catch(Exception ex)
         {
-            requiresSync=true;syncProblem=FailureText(ex);Info(syncProblem);
+            CloudSaveFailed(ex);Info(syncProblem);
         }
     }
 
@@ -405,6 +419,7 @@ public partial class MainWindow
 
     void ConfigureCloud(bool migrate)
     {
+        if(!VerifyLocalDriveBeforeSwitch())return;
         var auth=new GoogleAccount(CloudSettings);
         if(!auth.Configured)
         {
@@ -435,7 +450,7 @@ public partial class MainWindow
     void SignOutCloud()
     {
         if(cloud==null || busy || checkingDrive)return;
-        if(cloud.Store.Pending)
+        if(CloudSavePending)
         {
             Info(Tr("An upload is unconfirmed. Use Sync now before disconnecting. If you close MoneyFlow without syncing, you may lose the pending change.",
                 "උඩුගත කිරීම තහවුරු වී නැහැ. විසන්ධි කිරීමට පෙර දැන් සමමුහුර්ත කරන්න තෝරන්න. සමමුහුර්ත නොකර MoneyFlow වැසුවොත් එම වෙනස නැති විය හැක."));
@@ -498,6 +513,7 @@ public partial class MainWindow
         }
         if(cloud==null)
         {
+            LocalDrivePanel();
             Add(Card(Stack(Apart(Heading(CloudTitle),Pill(Tr("Local storage","දේශීය ගබඩාව"))),
                 Txt(Tr("Keep using this PC, open your own Drive workspace or copy this ledger after a verified preview. Your original files stay here.",
                     "මෙම පරිගණකය භාවිත කරන්න, Drive විවෘත කරන්න හෝ සසඳා බැලීමෙන් පසු පිටපත් කරන්න. මුල් දත්ත මෙහි පවතී."),14,Muted),
@@ -512,8 +528,21 @@ public partial class MainWindow
             var q=Remote(CheckingDrive,access.Drive.QuotaAsync);
             quota.Text=$"{q.Used/1048576d:N1} MiB   /   "+(q.Limit is long limit?$"{limit/1048576d:N1} MiB":"∞");
         });
-        var state=store.Pending?Tr("Unconfirmed upload","තහවුරු නොකළ උඩුගත කිරීම"):requiresSync||syncProblem!=""?
-            Tr("Check sync","සමමුහුර්තය බලන්න"):Tr("Verified","තහවුරු කළා");
+        var badge=Pill("");
+        var details=Txt("",14,Muted);
+        var problem=Txt("",14,Bad);
+        void Status()
+        {
+            var label=(TextBlock)badge.Child;
+            label.Text=CloudStatusText();
+            label.Foreground=CloudSavePending || requiresSync || syncProblem!="" ? Bad : Good;
+            details.Text=Tr("Auto backup on   ·   Last verified","ස්වයංක්‍රීය උපස්ථ සක්‍රියයි   ·   අවසන් තහවුරුව")+"   "+store.LastVerified?.ToLocalTime().ToString("G");
+            problem.Text=syncProblem;
+            problem.Visibility=syncProblem==""?Visibility.Collapsed:Visibility.Visible;
+        }
+        badge.Loaded+=(_,_)=>{cloudStatusChanged+=Status;Status();};
+        badge.Unloaded+=(_,_)=>cloudStatusChanged-=Status;
+        Status();
         var recovery=Btn(Tr("View recovery key","ප්‍රතිසාධන යතුර බලන්න"),()=>{
             if(HasLock && !PromptUnlock())return;
             var secret=AskCloudSecret(false);
@@ -524,17 +553,21 @@ public partial class MainWindow
             ShowRecovery(store);
         });
         var history=Btn(Tr("Version history","පිටපත් ඉතිහාසය"),()=>{
-            if(store.Pending){Info(Tr("Use Sync now first. Reopen to resolve conflicting versions.","පළමුව සමමුහුර්ත කරන්න. ගැටෙන පිටපත් සඳහා නැවත විවෘත කරන්න."));return;}
+            if(CloudSavePending || verifiedCloudEdit!=null){Info(Tr("Use Sync now first. Reopen to resolve conflicting versions.","පළමුව සමමුහුර්ත කරන්න. ගැටෙන පිටපත් සඳහා නැවත විවෘත කරන්න."));return;}
             var versions=Remote(CheckingDrive,store.VersionsAsync);
-            using var restored=ChooseRevision(store,versions,access.Identity.Email);
-            if(restored!=null) AdoptCloud(restored);
+            try
+            {
+                using var restored=ChooseRevision(store,versions,access.Identity.Email,access.ProtectionPath);
+                if(restored!=null) AdoptCloud(restored);
+            }
+            catch(Exception ex) when(store.Pending) { CloudSaveFailed(ex);Info(syncProblem); }
         });
-        Add(Card(Stack(Apart(Heading(CloudTitle),Pill(state,requiresSync||syncProblem!=""?Bad:Good)),
+        Add(Card(Stack(Apart(Heading(CloudTitle),badge),
             Txt(Private?"••••":access.Identity.Email,17,Ink,FontWeights.SemiBold),
-            Txt(Tr("Google Drive   ·   Last verified","Google Drive   ·   අවසන් තහවුරුව")+"   "+store.LastVerified?.ToLocalTime().ToString("g"),14,Muted),
-            Txt(syncProblem,14,Bad),
+            details,problem,
             Row(Btn(Tr("Sync now","දැන් සමමුහුර්ත කරන්න"),SyncDrive,true),space,
                 Btn(Tr("Disconnect / switch","විසන්ධි කරන්න / මාරු කරන්න"),SignOutCloud)),quota)),
+            DriveSignInPanel(access),
             Card(Stack(Heading(Tr("Encrypted recovery","සංකේතනය කළ ප්‍රතිසාධනය")),
             Txt(Tr("Each change is uploaded and verified before confirmation. Drive keeps up to eight recent versions after cleanup. An export saves an encrypted file only where you choose.",
                 "එක් එක් වෙනස උඩුගත කර තහවුරු කරයි. පිරිසිදු කිරීමෙන් පසු මෑත පිටපත් අටක් දක්වා තබාගනී. නිර්යාත කළ ගොනුව සංකේතනය කර ඔබ තෝරන ස්ථානයේ පමණක් සුරකියි."),14,Muted),

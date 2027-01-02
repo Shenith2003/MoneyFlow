@@ -2,6 +2,12 @@
 
 ## MoneyFlow 1.6.0
 
+### Desktop integration
+
+- Added opt-in setup, backup status, encrypted download, same-account reconnect, manual retry and close protection. An interrupted local session schedules a fresh backup on reopen. Cloud Mode keeps a failed candidate in memory, warns on close and records possible interruptions without storing the ledger.
+- The Windows 11 debug desktop smoke passed 17 pages and 22 reports in both languages, 136 layout checks and 28 dialog cancellations. Scripted cloud edits exercised an outage before file ID allocation and a lost upload acknowledgment. Each retry produced exactly one confirmed posting and cleared the interruption marker.
+- Google handles passkeys in the system browser. The tests did not create a Google passkey, enroll a real Drive unlock key, enable financial backup or upload any personal records.
+
 ### Drive backup and device unlock
 
 - Opt-in local backup listens for committed changes and restores. It keeps the local ledger authoritative and retries encrypted archives with the same Drive ID after an ambiguous delivery. Confirmation requires read-back. Retention is eight verified copies per setup, separate from Cloud Mode.

@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         if (demo) PopulateExample();
         vm.Load(); ApplyTheme();
         if(!InitializeProtection(cloud?.ProtectionPath ?? Db.Path,ticket)) return false;
+        if(!demo && !smoke && cloud==null) WatchLocalDrive();
         Loaded += (_,_)=>{
             if(smoke){ RunSmoke(); return; }
             Safe(()=>{

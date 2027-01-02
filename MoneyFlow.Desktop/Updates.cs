@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     bool checkingUpdates;
     bool UpdateChecksEnabled => !demo && Db.Get("checkUpdates","1")=="1";
-    bool CanOfferUpdate => !demo && !locked && !busy && !autoRunning && !restoring &&
+    bool CanOfferUpdate => !demo && !locked && !busy && !autoRunning && !restoring && !CloudSavePending && !retryingCloudSave &&
         IsVisible && IsActive && !OwnedWindows.OfType<Window>().Any(w=>w.IsVisible);
     static readonly Version CurrentVersion = typeof(MainWindow).Assembly.GetName().Version!;
 
@@ -84,7 +84,7 @@ public partial class MainWindow
             if(locked || !Confirm(Tr("Verified backup saved. Close MoneyFlow and install the update now?",
                 "උපස්ථය තහවුරු කළා. MoneyFlow වසා යාවත්කාලීනය ස්ථාපනය කරන්නද?")+"\n\n"+backup)) return;
             }
-            if(locked || busy || autoRunning || restoring) return;
+            if(!VerifyLocalDriveBeforeSwitch() || CloudSavePending || locked || busy || autoRunning || restoring) return;
             var setup=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"msiexec.exe"))
             {
                 UseShellExecute=false, WorkingDirectory=Environment.SystemDirectory,

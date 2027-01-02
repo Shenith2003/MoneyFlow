@@ -19,7 +19,7 @@ public partial class MainWindow
     string preferencesFile = "";
     BackupVault vault = null!;
     bool HasLock => preferences?.Verifier != null;
-    DateTime? LastBackup => cloud?.Store.LastVerified?.LocalDateTime ?? new[] { preferences?.LastAuto, preferences?.LastManual }.Max();
+    DateTime? LastBackup => cloud?.Store.LastVerified?.LocalDateTime ?? new[] { preferences?.LastAuto, preferences?.LastManual, localBackup?.LastVerified?.LocalDateTime }.Max();
     bool locked, autoRunning, busy, restoring;
     string autoError = "";
     DateTime nextCheck;
@@ -280,6 +280,9 @@ public partial class MainWindow
             foreach(var window in windows) window.Window.Opacity=0;
             if(!PromptUnlock())
             {
+                if(CloudSavePending || LocalBackupUnconfirmed)
+                    MessageBox.Show(Tr("The last Drive backup is unconfirmed. Reopen MoneyFlow and check your latest entries before entering them again.",
+                        "අවසන් Drive උපස්ථය තහවුරු වී නැහැ. නැවත සටහන් කිරීමට පෙර MoneyFlow විවෘත කර අවසන් වෙනස්කම් බලන්න."),"MoneyFlow",MessageBoxButton.OK,MessageBoxImage.Warning);
                 System.Windows.Application.Current.Shutdown();
                 return;
             }
@@ -318,7 +321,14 @@ public partial class MainWindow
             },enable?Tr("Verify with Windows","Windows හරහා තහවුරු කරන්න"):Tr("Disable","අක්‍රිය කරන්න"))) return;
         }
         finally{ password.Clear(); }
-        if(enable)
+        if(enable && VerifyWithHello(Tr("Enable Windows Hello for MoneyFlow","MoneyFlow සඳහා Windows Hello සක්‍රිය කරන්න"))!=ConsentStatus.Verified)return;
+        SavePreferences(preferences with{AllowHello=enable});
+        Refresh();
+    }
+
+    ConsentStatus VerifyWithHello(string reason)
+    {
+        if(locked || smoke || demo)return ConsentStatus.Denied;
         {
             var prompt=new Window
             {
@@ -328,21 +338,21 @@ public partial class MainWindow
                     "Windows තහවුරු කිරීමේ ඉල්ලීම අනුමත කරන්න.")))
             };
             var status=ConsentStatus.Cancelled;
+            bool started=false;
             prompt.ContentRendered+=async (_,_) =>
             {
-                if(!prompt.IsVisible || locked) return;
-                status=await WindowsHello.Broker.RequestAsync(enable,new WindowInteropHelper(prompt).Handle,
-                    Tr("Enable Windows Hello for MoneyFlow","MoneyFlow සඳහා Windows Hello සක්‍රිය කරන්න"));
+                if(!prompt.IsVisible || locked || started) return;
+                started=true;
+                status=await WindowsHello.Broker.RequestAsync(true,new WindowInteropHelper(prompt).Handle,reason);
                 if(prompt.IsVisible)prompt.DialogResult=status==ConsentStatus.Verified;
             };
             if(prompt.ShowDialog()!=true || status!=ConsentStatus.Verified || locked)
             {
                 if(!locked) Info(WindowsHello.Explain(status,Sinhala));
-                return;
+                return ConsentStatus.Cancelled;
             }
+            return status;
         }
-        SavePreferences(preferences with{AllowHello=enable});
-        Refresh();
     }
 
     void ChangeLock()
@@ -469,7 +479,11 @@ public partial class MainWindow
         if (!restore) { Info(Tr($"Integrity verified. {count:N0} ledger transactions.", $"උපස්ථය තහවුරු කරන ලදි. ගනුදෙනු {count:N0} කි.")); return; }
         RequireConsent(Tr($"Replace the entire current database with this archive ({count:N0} entries)?\n\nMoneyFlow will first save a verified safety backup using the archive passphrase to\n{preferences.Folder}\n\nThe application will close after restoring.",
             $"දැනට ඇති මුළු දත්ත ගබඩාවම ගනුදෙනු {count:N0} ක් සහිත මෙම උපස්ථයෙන් ප්‍රතිස්ථාපනය කරන්නද?\n\nපළමුව උපස්ථ මුරපදයෙන් ආරක්ෂිත පිටපතක් මෙහි සුරකිනු ඇත.\n{preferences.Folder}\n\nඅවසන් වූ විට යෙදුම වැසෙයි."));
-        var safety = UtilityWork("Saving current data and restoring…", () => vault.Restore(file, key, preferences.Folder));
+        if(!VerifyLocalDriveBeforeSwitch())return;
+        var safety = UtilityWork("Saving current data and restoring…", () => Db.RestoreFromArchive(file, key, preferences.Folder));
+        if(localBackup!=null && !FlushLocalBackup())
+            Info(Tr("Restored locally. Drive backup is pending and will retry when you reopen the local workspace.",
+                "දේශීය දත්ත ප්‍රතිසාධනය කළා. දේශීය ගිණුම නැවත විවෘත කළ විට Drive උපස්ථය නැවත උත්සාහ කරයි."));
         busy = true;
         Info(Tr($"Restored successfully. Reopen MoneyFlow to continue.\n\nSafety backup\n{safety}",
             $"ප්‍රතිසාධනය සාර්ථකයි. MoneyFlow නැවත විවෘත කරන්න.\n\nආරක්ෂිත පිටපත\n{safety}"));
@@ -487,6 +501,7 @@ public partial class MainWindow
             return;
         }
         if (demo) Add(Txt(Local("Sample workspace. Backups contain sample records. Restore is disabled in this workspace."), 14, Bad));
+        if(!demo || smoke) LocalDrivePanel();
         Button RestoreButton(string caption, string? path)
         {
             var button = Btn(caption, () => OpenArchive(path, true));
