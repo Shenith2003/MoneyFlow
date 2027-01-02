@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy | MoneyFlow</title>
+  <meta name="description" content="How MoneyFlow for Windows handles financial records, Google Sign-In and optional encrypted Google Drive storage.">
+  <link rel="icon" href="moneyflow.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="nav wrap"><a class="brand" href="./"><img src="moneyflow.png" width="36" height="36" alt="">MoneyFlow</a><nav><a href="./">Home</a></nav></header>
+  <main class="wrap policy">
+    <h1>Privacy policy</h1>
+    <p>Effective 2 January 2027</p>
+    <p>MoneyFlow is a Windows app for managing personal and business finances. You can keep an encrypted workspace on your PC without a Google account. Google Sign-In and Google Drive storage are optional. Signing in alone does not move your existing records to Drive.</p>
+
+    <h2>What MoneyFlow accesses through Google</h2>
+    <ul>
+      <li><strong>Account identity.</strong> MoneyFlow uses <code>openid</code> and <code>email</code> to receive a stable Google account identifier and verified email address. It shows the email so you can confirm your account and uses the identifier to keep workspaces separate.</li>
+      <li><strong>App data.</strong> The <code>drive.appdata</code> permission lets MoneyFlow list, read, create and delete its own files in your hidden Google Drive application data folder. MoneyFlow uses these files to sync, verify saves and restore earlier versions. It can also request your storage usage and limit to show how much space is available.</li>
+    </ul>
+    <p>MoneyFlow does not request access to ordinary Drive files, Gmail messages or Google Contacts. You sign in through Google in your browser. MoneyFlow does not receive your Google password.</p>
+
+    <h2>How your records are stored</h2>
+    <p>In local mode your encrypted database stays on your PC. If you approve migration, MoneyFlow copies the entire workspace, including profiles, accounts, transactions, plans, settings and embedded receipts. Your original local database and backups remain on your PC. External files linked to records are not copied.</p>
+    <p>In cloud mode MoneyFlow works with the open database in memory. Each save encrypts a complete copy on your device before sending it directly to your Google Drive over HTTPS. Google can see metadata such as opaque file names, sizes and timestamps. MoneyFlow does not upload your passphrase or recovery key. Keep both safe. The developer cannot recover a lost key and passphrase.</p>
+    <p>MoneyFlow uses Windows data protection for the current Windows user to protect the imported OAuth client configuration and the saved sign-in session, including the account identifier and refresh token. The original downloaded client JSON remains where you saved it. Protect it separately. Keep exported reports, extracted receipts and backups private.</p>
+
+    <h2>Sharing and use of Google data</h2>
+    <p>MoneyFlow communicates directly with Google for sign-in and Drive storage. It does not send your financial records or Google account data to a developer-operated server. MoneyFlow does not sell Google user data, use it for advertising or use it to train AI models.</p>
+    <p>MoneyFlow’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements. Google processes data under the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
+
+    <h2>Retention, disconnection and deletion</h2>
+    <p>Drive copies remain in your account until removed. After a verified save and successful cleanup, MoneyFlow keeps up to eight recent versions. Failed cleanup can leave more. Earlier versions and separate backups can contain records you removed from the current workspace.</p>
+    <ul>
+      <li><strong>Disconnect Google.</strong> Finish syncing, then choose <strong>Disconnect / switch</strong> in the app. MoneyFlow removes its local sign-in session and requests revocation from Google. You can also remove access in <a href="https://myaccount.google.com/connections">Google Account connections</a>. You may need to sign in again on other devices. Disconnecting leaves your Drive copies and imported client configuration in place.</li>
+      <li><strong>Delete cloud copies.</strong> First verify an encrypted export if you need to keep your records. Close MoneyFlow on your devices. In <a href="https://drive.google.com/drive/settings">Google Drive settings</a>, open <strong>Manage apps</strong>, find MoneyFlow and use its options to delete hidden app data. This can permanently erase your cloud workspace and its history.</li>
+      <li><strong>Delete local records.</strong> Use <strong>Clear all data</strong> in the local workspace to remove profiles and their records. Manage any independent backups, downloaded configuration files and exports separately. Clearing local records does not erase Drive copies.</li>
+    </ul>
+
+    <h2>Website and update checks</h2>
+    <p>GitHub hosts this site and MoneyFlow releases. Visiting the site, checking for updates or downloading a release sends GitHub ordinary request information such as your IP address and browser or updater identification. Update checks do not include financial records or Google credentials. You can turn off automatic checks in Settings. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a>.</p>
+
+    <h2>Contact</h2>
+    <p>For private questions about Google access, use the support address shown on the MoneyFlow Google consent screen. For general questions, visit <a href="https://github.com/Shenith2003/MoneyFlow/issues">MoneyFlow issues on GitHub</a>. Issues are public. Never post personal information, financial records, screenshots of your accounts, client files, tokens, passwords or recovery keys.</p>
+  </main>
+  <footer class="wrap"><a href="./">MoneyFlow home</a></footer>
+</body>
+</html>

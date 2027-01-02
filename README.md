@@ -15,6 +15,7 @@
   &nbsp;·&nbsp; <a href="docs/Installation.md">Install</a>
   &nbsp;·&nbsp; <a href="docs/UserGuide.md">User guide</a>
   &nbsp;·&nbsp; <a href="CHANGELOG.md">Release notes</a>
+  &nbsp;·&nbsp; <a href="https://shenith2003.github.io/MoneyFlow/privacy.html">Privacy policy</a>
 </p>
 
 ![MoneyFlow dashboard in English with available cash, net worth, monthly activity, account balances and upcoming bills](.github/assets/dashboard.png)

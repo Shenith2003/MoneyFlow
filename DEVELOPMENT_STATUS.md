@@ -1,5 +1,9 @@
 # Development status
 
+## Google OAuth publishing
+
+The [product homepage](https://shenith2003.github.io/MoneyFlow/) and [privacy policy](https://shenith2003.github.io/MoneyFlow/privacy.html) describe the Windows app, optional Google access and data handling. The GitHub Pages branch contains only the static files in `site/`. Publish site updates with `git subtree push --prefix=site origin gh-pages` after committing on main. Keep the Google client, user sessions and account details outside the site.
+
 ## MoneyFlow 1.5.0
 
 ### Published Stable
